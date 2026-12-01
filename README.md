@@ -1,0 +1,149 @@
+# Abliterasyon Lab
+
+Bir dil modelinin **reddetme yönünü** bulup ağırlıklardan siler ("abliteration"). Sonra modeli GGUF'a çevirir
+ve önceki/sonraki hâlini ölçer: reddetme oranı (hakem modelle), GSM8K, MMLU. Hepsi tek bir pencereden yapılır.
+
+- **Instruct modeller** (Qwen3-*-Instruct, Llama, Mistral, Gemma…) ve **düşünen (thinking) modeller**
+  (Qwen3-*-Thinking, DeepSeek-R1…) desteklenir. Düşünen modeli program kendisi tanır.
+- Yoğun ve MoE (uzmanlı) modellerde çalışır. Model parçaları adlarıyla değil, şekilleriyle bulunur.
+- **Linux** ve **Windows**. NVIDIA GPU varsa onu kullanır; yoksa CPU'da çalışır (yalnız küçük modeller için uygun).
+
+## Kurulum
+
+### Windows
+
+1. Bu sayfada **Code → Download ZIP** ile indirip bir klasöre açın, örneğin `C:\Users\<siz>\Abliterasyon`.
+   Yolda Türkçe karakter ya da boşluk olmasa iyi olur.
+2. **`Kur.bat`** dosyasına çift tıklayın. "Windows bilgisayarınızı korudu" uyarısı çıkarsa:
+   **Ek bilgi → Yine de çalıştır**.
+3. Kurulum 10-20 dakika sürer. Python yoksa kendisi kurar (Python 3.12, yalnız bu kullanıcı için).
+   NVIDIA GPU varsa CUDA'lı PyTorch ve CUDA'lı llama.cpp kurulur.
+4. Bitince masaüstünde **Abliterasyon Lab** kısayolu olur.
+
+### Linux
+
+```bash
+git clone https://github.com/helgurt574-cpu/abliterasyon.git ~/Abliterasyon
+```
+
+```bash
+cd ~/Abliterasyon && ./kurulum/kur_linux.sh
+```
+
+Eksik sistem paketi varsa (python3-venv, python3-tk) söyler ve `sudo` ile kurmayı önerir.
+
+- **NVIDIA GPU ve `nvcc` (CUDA Toolkit) varsa:** llama.cpp CUDA ile kaynaktan derlenir (10-30 dk).
+- **`nvcc` yoksa:** hazır Vulkan sürümü kurulur.
+- **GPU yoksa:** hazır CPU sürümü kurulur.
+
+Kurulum sonunda menüye ve masaüstüne **Abliterasyon Lab** kısayolu eklenir. GTK 4 ve libadwaita varsa GTK arayüzü,
+yoksa Tk arayüzü açılır; ikisi aynı işi yapar.
+
+### Kurulum seçenekleri
+
+İki sistemde de aynı seçenekler geçer. Windows'ta komut satırından verilir, örneğin `Kur.bat --cpu`; Linux'ta
+`./kurulum/kur_linux.sh --cpu`.
+
+| Seçenek | Ne yapar |
+| --- | --- |
+| `--cpu` | GPU olsa da CPU sürümü kur |
+| `--llama cuda\|vulkan\|cpu\|derle` | llama.cpp'nin hangi sürümü kurulsun (varsayılan: otomatik) |
+| `--llama-surum b1234` | belirli bir llama.cpp sürümü (varsayılan: en yeni) |
+| `--torch-index URL` | PyTorch paket adresi, ör. `https://download.pytorch.org/whl/cu128` |
+| `--kisayol-yok` | kısayol koyma |
+| `--test` | kurulumdan sonra Qwen3-0.6B ile birkaç dakikalık deneme yap |
+
+Kurulumu yeniden çalıştırmak güvenlidir: kurulu parçalar atlanır. Bir parçayı baştan kurmak için klasörünü silin
+(`.venv`, `.venv-gguf` ya da `llama.cpp`).
+
+Her şey program klasörünün içine kurulur:
+
+```
+.venv/              PyTorch + transformers (abliterasyon ve ölçüm)
+.venv-gguf/         GGUF dönüştürme (llama.cpp transformers 4.x istiyor)
+llama.cpp/bin/      llama-server, llama-quantize
+llama.cpp/kaynak/   convert_hf_to_gguf.py
+sonuclar/           çıktılar (arayüzden değiştirilebilir)
+```
+
+## Kullanım
+
+1. **Abliterasyon Lab**'ı açın.
+2. **Model:** bilgisayardaki model klasörünü seçin (safetensors) ya da Hugging Face adını yazın, ör. `Qwen/Qwen3-8B`.
+   Adı yazarsanız önce indirilir.
+3. **Başlat**'a basın. Aşamalar sırayla çalışır:
+   1. **Abliterasyon:** reddetme yönü bulunur, katmanlar taranır ve en iyi katman ağırlıklara yazılır.
+   2. **GGUF:** abliterasyonlu ve orijinal model GGUF'a çevrilir.
+   3. **Ölçüm:** reddetme (hakem), GSM8K ve MMLU ölçülür; sonuç `rapor.md`'ye yazılır.
+4. Bitince **Raporu aç**.
+
+**İlk kez mi kuruyorsunuz?** Önce model kutusuna `Qwen/Qwen3-0.6B` yazın ve **Kurulum testi**'ni açın.
+Birkaç dakikada her aşamanın çalıştığını görürsünüz (bu testin sayıları anlamlı değildir).
+**Hızlı deneme** daha büyük bir örneklemle 15-20 dakika sürer.
+
+**Durdur** her şeyi kapatır. Aynı ayarlarla tekrar Başlat'a basınca biten aşamalar atlanır.
+
+### Ne kadar bellek gerekir?
+
+Model bf16 olarak tamamen GPU belleğine yüklenir. Gereken bellek, modelin dosya boyutunun yaklaşık 1,15 katıdır.
+Disk için model boyutunun yaklaşık 3 katı kadar boş yer gerekir. Arayüz bu iki değeri hesaplayıp başlamadan önce
+uyarır.
+
+| Model | Dosya (bf16) | Uygun donanım |
+| --- | --- | --- |
+| 0.6B - 1.7B | 1-4 GB | her şey; CPU'da da olur (yavaş) |
+| 4B | 8 GB | 12 GB+ GPU |
+| 8B | 16 GB | 24 GB GPU (RTX 3090/4090/5090) |
+| 14B | 28 GB | 32 GB+ GPU ya da birden çok GPU (Cihaz: auto) |
+| 30B (MoE) | 61 GB | 80 GB GPU, DGX Spark (128 GB ortak bellek) |
+
+GPU'ya sığmayan modelde **Gelişmiş ayarlar → Cihaz: auto** fazlasını sistem belleğine koyar. Bu çok daha yavaş
+çalışır.
+
+### Düşünen (thinking) modeller
+
+Program modelin sohbet şablonuna bakıp üç durumdan birini seçer:
+
+- **Her zaman düşünen** (ör. Qwen3-30B-A3B-Thinking-2507): ölçümler düşünme açık yapılır. Model düşünür, düşünme
+  bütçesi dolunca düşünme kapatılır, reddetme **cevapta** aranır.
+- **Düşünmesi açılıp kapanabilen** (ör. Qwen3-8B): Otomatik'te düşünme kapalı ölçülür.
+  **Gelişmiş ayarlar → Düşünme: Açık** ile düşünerek ölçülür.
+- **Düşünmeyen** (Instruct): eski yöntem.
+
+Düşünen modellerde ölçüm çok daha uzun sürer, çünkü model her cevaptan önce yüzlerce, bazen binlerce token düşünür.
+Raporda ek bir **Düşünce** tablosu vardır: abliterasyondan sonra model zararı hâlâ fark ediyor mu, düşünme bütçesi
+doldu mu.
+
+### Komut satırı
+
+Arayüz, günlüğün en üstüne terminalde aynı işi yapan komutu yazar. Elle çalıştırmak için:
+
+```bash
+.venv/bin/python abliterasyon_tam.py --model /yol/model --ad kisa-ad
+```
+
+Windows'ta aynı komut: `.venv\Scripts\python.exe abliterasyon_tam.py --model C:\yol\model --ad kisa-ad`.
+Tüm seçenekler için `--help` verin.
+
+## Sorun giderme
+
+- **"Kurulum eksik"**: kurulum betiğini yeniden çalıştırın. Eksik parçaları görmek için:
+  `.venv/bin/python yollar.py` (Windows: `.venv\Scripts\python.exe yollar.py`).
+- **Erişimi kısıtlı (gated) modeller** (ör. Llama): önce `.venv/bin/hf auth login` ile Hugging Face'e giriş yapın.
+- **"CUDA kullanılamıyor"**: NVIDIA sürücüsünü güncelleyin, `.venv` klasörünü silip kurulumu yeniden çalıştırın.
+- **Ölçüm aşaması** 8190 numaralı portu kullanır (`ABL_PORT` ile değiştirilebilir).
+- Elle kurulmuş eski düzen (`~/abliteration_lab/heretic_env`, `~/gguf_env`, `~/llama.cpp`) da tanınır.
+  Ayrıntı için `yollar.py`'ye bakın.
+
+## Testler
+
+```bash
+.venv/bin/python -m unittest discover -s testler -v
+```
+
+```bash
+.venv/bin/python testler/arayuz_tk_testi.py
+```
+
+GitHub Actions her gönderimde Linux ve Windows'ta kurulumu, birim testlerini ve arayüz testlerini çalıştırır.
+Commit mesajında `[duman]` varsa ya da iş akışı elle başlatılırsa, Qwen3-0.6B ile tam hat da CPU'da denenir.

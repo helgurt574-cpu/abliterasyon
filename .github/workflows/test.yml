@@ -1,0 +1,113 @@
+# Her gönderimde: Linux ve Windows'ta kurulum betiği (CPU), birim testleri, arayüz testleri.
+# Uçtan uca deneme (Qwen3-0.6B ile tam hat, --duman): commit mesajında [duman] varsa ya da elle çalıştırınca.
+name: test
+
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      duman:
+        description: "Küçük modelle (Qwen3-0.6B) tam hat denemesi"
+        type: boolean
+        default: true
+
+jobs:
+  kurulum:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+      ABL_SESSIZ: "1"
+      DUMAN: ${{ (github.event_name == 'workflow_dispatch' && inputs.duman) || contains(github.event.head_commit.message, '[duman]') }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Önbellek (pip, Hugging Face)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/AppData/Local/pip/Cache
+            ~/.cache/huggingface
+          key: ${{ runner.os }}-abl-${{ hashFiles('requirements.txt') }}-v1
+
+      - name: Kurulum (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 >/dev/null
+          bash kurulum/kur_linux.sh --cpu --evet
+
+      - name: Kurulum (Windows, Kur.bat)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: Kur.bat --cpu
+
+      - name: Kurulum ikinci kez (kurulu parçalar atlanmalı)
+        shell: bash
+        run: |
+          PY=$(command -v python3.12 || command -v python)
+          "$PY" kurulum/kur.py --cpu --kisayol-yok | tee ikinci.log
+          grep -q "zaten kurulu" ikinci.log
+
+      - name: Kısayollar oluştu mu
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            ls "$USERPROFILE/Desktop/Abliterasyon Lab.lnk" "$APPDATA/Microsoft/Windows/Start Menu/Programs/Abliterasyon Lab.lnk"
+          else
+            cat ~/.local/share/applications/abliterasyon-lab.desktop
+          fi
+
+      - name: Birim testleri
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then PY=.venv/Scripts/python.exe; else PY=.venv/bin/python; fi
+          "$PY" -m unittest discover -s testler -v
+
+      - name: Tk arayüz testi
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            .venv/Scripts/python.exe testler/arayuz_tk_testi.py
+          else
+            xvfb-run -a .venv/bin/python testler/arayuz_tk_testi.py
+          fi
+
+      - name: GTK arayüz testi (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a /usr/bin/python3 testler/arayuz_gtk_testi.py
+
+      - name: Uçtan uca deneme (Qwen3-0.6B, --duman, CPU)
+        if: env.DUMAN == 'true'
+        shell: bash
+        run: |
+          PY=$(command -v python3.12 || command -v python)
+          "$PY" kurulum/kur.py --cpu --kisayol-yok --test
+
+      - name: Raporu göster
+        if: always() && env.DUMAN == 'true'
+        shell: bash
+        run: cat sonuclar/kurulum-testi-duman/rapor.md || true
+
+      - name: Çıktıları sakla
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sonuclar-${{ runner.os }}
+          path: |
+            sonuclar/*/rapor.md
+            sonuclar/*/olcum/llama-server.log
+            sonuclar/*/hf_model/abliteration.json
+            llama.cpp/SURUM.txt
+          if-no-files-found: ignore
