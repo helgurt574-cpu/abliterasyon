@@ -280,7 +280,8 @@ def llama_derle(kaynak: Path, hedef: Path, cuda: bool):
     if cuda:
         ayar += ["-DGGML_CUDA=ON", "-DCMAKE_CUDA_ARCHITECTURES=native"]
     calistir(["cmake", "-S", kaynak, "-B", build, *ayar])
-    calistir(["cmake", "--build", build, "--config", "Release", "-j", str(os.cpu_count() or 4),
+    calistir((["nice", "-n", "10"] if not WINDOWS and shutil.which("nice") else []) +
+             ["cmake", "--build", build, "--config", "Release", "-j", str(os.cpu_count() or 4),
               "--target", "llama-server", "llama-quantize"])
     ikilileri_kopyala(build / "bin", hedef)
 
@@ -312,8 +313,9 @@ def llama_kur(a, gpu):
         sira = [a.llama]
     elif a.cpu or not gpu:
         sira = ["cpu"]
-    else:
-        sira = ["cuda", "vulkan", "cpu"]               # çalışmazsa bir sonrakine geçilir
+    else:                                              # çalışmazsa bir sonrakine geçilir
+        sira = ["cuda"] + (["derle"] if not WINDOWS and shutil.which("nvcc") and shutil.which("cmake") else []) \
+            + ["vulkan", "cpu"]
     liste = surumler(a.llama_surum)
     if not liste:
         dur("llama.cpp sürüm listesi alınamadı.")

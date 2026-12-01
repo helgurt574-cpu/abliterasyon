@@ -147,3 +147,14 @@ Tüm seçenekler için `--help` verin.
 
 GitHub Actions her gönderimde Linux ve Windows'ta kurulumu, birim testlerini ve arayüz testlerini çalıştırır.
 Commit mesajında `[duman]` varsa ya da iş akışı elle başlatılırsa, Qwen3-0.6B ile tam hat da CPU'da denenir.
+
+### Neler denendi (Aralık 2026)
+
+| Ortam | Kurulum | Arayüz | Tam hat |
+| --- | --- | --- | --- |
+| Windows Server 2025, CPU (GitHub Actions) | ✓ `Kur.bat`, llama.cpp b12900 hazır CPU derlemesi | ✓ Tk testi | ✓ Qwen3-0.6B, `--duman` |
+| Ubuntu 24.04 x64, CPU (GitHub Actions) | ✓ `kur_linux.sh` | ✓ Tk ve GTK testleri | ✓ Qwen3-0.6B, `--duman` |
+| DGX Spark (Ubuntu arm64, GB10, CUDA 13) | elle kurulmuş eski düzen | ✓ GTK | ✓ Qwen3 0.6B – 30B, Instruct ve Thinking |
+
+Henüz gerçek bir NVIDIA GPU'lu Windows bilgisayarda denenmedi. CUDA'lı PyTorch ve llama.cpp'nin CUDA derlemesi
+seçimi kodda var, ama GitHub'ın makinelerinde GPU yok. İlk kurulumda **Kurulum testi**'ni çalıştırın.
