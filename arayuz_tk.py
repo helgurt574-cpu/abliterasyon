@@ -42,6 +42,35 @@ def tk_metni(s: str) -> str:
     return re.sub(r"[\U00010000-\U0010FFFF]️?", "", s).strip()
 
 
+def mac_uygulama_adi(ad="Abliterasyon Lab"):
+    """macOS: menü çubuğunda "Python" yerine programın adı görünsün. Tk açılmadan önce çağrılmalı.
+    Ana paketin bilgi sözlüğündeki CFBundleName değiştirilir (Objective-C çalışma zamanı, ek paket gerekmez)."""
+    if not ortak.MAC:
+        return
+    try:
+        import ctypes
+        import ctypes.util
+        objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
+        ctypes.cdll.LoadLibrary(ctypes.util.find_library("Foundation"))
+        objc.objc_getClass.restype = objc.sel_registerName.restype = ctypes.c_void_p
+        objc.objc_getClass.argtypes = objc.sel_registerName.argtypes = [ctypes.c_char_p]
+        adres = ctypes.cast(objc.objc_msgSend, ctypes.c_void_p).value
+        vp = ctypes.c_void_p
+        msg0 = ctypes.CFUNCTYPE(vp, vp, vp)(adres)
+        msg_yazi = ctypes.CFUNCTYPE(vp, vp, vp, ctypes.c_char_p)(adres)
+        msg_var_mi = ctypes.CFUNCTYPE(ctypes.c_bool, vp, vp, vp)(adres)
+        msg2 = ctypes.CFUNCTYPE(None, vp, vp, vp, vp)(adres)
+        sel = objc.sel_registerName
+        bilgi = msg0(msg0(objc.objc_getClass(b"NSBundle"), sel(b"mainBundle")), sel(b"infoDictionary"))
+        if not bilgi or not msg_var_mi(bilgi, sel(b"respondsToSelector:"), sel(b"setObject:forKey:")):
+            return                                     # değiştirilemez sözlük: dokunma (çökmesin)
+        yazi = lambda s: msg_yazi(objc.objc_getClass(b"NSString"), sel(b"stringWithUTF8String:"),  # noqa: E731
+                                  s.encode("utf-8"))
+        msg2(bilgi, sel(b"setObject:forKey:"), yazi(ad), yazi("CFBundleName"))
+    except (OSError, AttributeError, TypeError, ValueError):
+        pass
+
+
 class KaydirmaliCerceve(ttk.Frame):
     """Dikey kaydırılabilen çerçeve: içerik pencereye sığmazsa (küçük ekran, açık gelişmiş ayarlar) kaydırılır."""
 
@@ -90,6 +119,7 @@ class KaydirmaliCerceve(ttk.Frame):
 
 class Uygulama(tk.Tk):
     def __init__(self):
+        mac_uygulama_adi()
         super().__init__()
         self.title("Abliterasyon Lab")
         self.geometry("1280x860")

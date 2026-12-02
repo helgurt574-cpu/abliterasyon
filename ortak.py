@@ -115,6 +115,18 @@ def bos_bellek() -> float:
     return 0.0
 
 
+def mac_toplam_bellek() -> float:
+    """macOS: Mac'in toplam belleği (bayt); bilinemezse 0."""
+    try:
+        return float(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True,
+                                    timeout=10).stdout.strip() or 0)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return 0.0
+
+
+MAC_GPU_ORANI = 0.70        # Apple Silicon: GPU (MPS) ortak belleğin en fazla ~%70-75'ini kullanabiliyor
+
+
 def vm_stat_bos(cikti: str) -> float:
     """macOS vm_stat çıktısından kullanılabilir bellek: boş + atıl + önbellek sayfaları (Etkinlik Monitörü'ne yakın)."""
     m = re.search(r"page size of (\d+)", cikti)
@@ -483,7 +495,9 @@ def kaynak_durumu(bilgi, cikti: Path, cihaz: str):
     """(satırlar, uyarılar): arayüzde gösterilecek bellek/disk özeti ve başlatmadan önce sorulacak uyarılar."""
     bel, dsk = bos_bellek(), bos_disk(cikti)
     gpu = nvidia_gpu() if str(cihaz).startswith("cuda") or cihaz == "auto" else []
-    satirlar = [f"Boş bellek: {bel / GB:.0f} GB · çıktı diskinde boş yer: {dsk / GB:.0f} GB"]
+    toplam = mac_toplam_bellek() if MAC else 0.0
+    satirlar = [f"Boş bellek: {bel / GB:.0f} GB" + (f" (Mac'in toplam belleği {toplam / GB:.0f} GB)" if toplam else "")
+                + f" · çıktı diskinde boş yer: {dsk / GB:.0f} GB"]
     if gpu:
         satirlar[0] += f" · GPU belleği: {' + '.join(f'{g / GB:.0f}' for g in gpu)} GB"
     uyarilar = []
@@ -495,8 +509,14 @@ def kaynak_durumu(bilgi, cikti: Path, cihaz: str):
             if sigan < g[0]:
                 uyarilar.append(f"Model (~{g[0] / GB:.0f} GB) GPU belleğine ({sigan / GB:.0f} GB) sığmaz. Daha küçük "
                                 "bir model seçin ya da Cihaz: auto (fazlası sistem belleğine, yavaş) / cpu deneyin.")
+        elif toplam and toplam * MAC_GPU_ORANI < g[0]:
+            uyarilar.append(f"Model (~{g[0] / GB:.0f} GB) bu Mac'e ({toplam / GB:.0f} GB bellek) sığmaz: Apple GPU "
+                            f"belleğin en fazla ~%{MAC_GPU_ORANI * 100:.0f}'ini kullanabilir "
+                            f"(~{toplam * MAC_GPU_ORANI / GB:.0f} GB). Daha küçük bir model seçin.")
         elif bel < g[0]:
-            uyarilar.append(f"Boş bellek ({bel / GB:.0f} GB) bu model için gerekenden (~{g[0] / GB:.0f} GB) az.")
+            uyarilar.append(f"Boş bellek ({bel / GB:.0f} GB) bu model için gerekenden (~{g[0] / GB:.0f} GB) az." +
+                            (" Tarayıcı gibi açık uygulamaları kapatın; macOS gerekince yer açar ama iş yavaşlayabilir."
+                             if MAC else ""))
         if dsk < g[1]:
             uyarilar.append(f"Diskte boş yer ({dsk / GB:.0f} GB) gerekenden (~{g[1] / GB:.0f} GB) az.")
     if calisan_model_var():

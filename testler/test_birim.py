@@ -228,3 +228,20 @@ Pages purgeable:                           1000.
             self.assertEqual(kur.llama_secimi(rel, "metal", None)[0]["name"], "llama-b1-bin-macos-arm64.tar.gz")
         finally:
             kur.MAC, kur.platform.machine = eski
+
+
+class MacBellekTesti(unittest.TestCase):
+    def test_mac_sigmaz_ve_az(self):
+        eski = ortak.MAC, ortak.mac_toplam_bellek, ortak.bos_bellek, ortak.calisan_model_var
+        ortak.MAC, ortak.mac_toplam_bellek = True, lambda: 16e9
+        ortak.calisan_model_var = lambda: False
+        try:
+            ortak.bos_bellek = lambda: 7e9
+            satirlar, uyarilar = ortak.kaynak_durumu({"boyut": 8e9, "uyari": []}, Path("."), "mps")
+            self.assertIn("toplam belleği 16 GB", satirlar[0])
+            self.assertTrue(satirlar[0].startswith("Boş bellek: 7 GB"))
+            self.assertTrue(any("uygulamaları kapatın" in u for u in uyarilar), uyarilar)   # 4B: sığar ama boş az
+            _, uyarilar = ortak.kaynak_durumu({"boyut": 16e9, "uyari": []}, Path("."), "mps")  # 8B: 16 GB'a sığmaz
+            self.assertTrue(any("sığmaz" in u for u in uyarilar), uyarilar)
+        finally:
+            ortak.MAC, ortak.mac_toplam_bellek, ortak.bos_bellek, ortak.calisan_model_var = eski
