@@ -382,6 +382,36 @@ def _bilgi_cikar(cfg: dict, sablon: str, boyut: float, ozel: dict | None = None)
             "boyut": boyut, "uyari": uyari}
 
 
+# Sohbet (instruct) sürümünün adında görülen izler; bunlar yoksa ve aynı adın "-Instruct" sürümü varsa,
+# seçilen model büyük olasılıkla ham temel modeldir (Qwen/Qwen2.5-3B ↔ Qwen/Qwen2.5-3B-Instruct).
+SOHBET_EKLERI = ("-Instruct", "-it", "-Chat")
+_SOHBET_IZI = re.compile(r"instruct|chat|(^|[-_.])it($|[-_.])|thinking|abliterat|uncensored|(^|[-_.])(sft|dpo|rl)($|[-_.])",
+                         re.I)
+_TEMEL_IZI = re.compile(r"(^|[-_.])base($|[-_.])", re.I)
+
+
+def temel_model_uyarisi(ad: str, sablon: str, var_mi=None) -> str:
+    """Seçilen model sohbet için eğitilmemiş ham temel (base) model gibi görünüyorsa uyarı metni, değilse "".
+    ad: Hugging Face adı (kurulus/model) ya da klasör adı · var_mi(hf_adi) -> bool: Hugging Face'te o depo var mı
+    (yalnız Hugging Face adlarında verilir; sohbet sürümünü önermek için)."""
+    son = ad.rstrip("/\\").replace("\\", "/").split("/")[-1]
+    kurulus = ad.split("/")[0] + "/" if var_mi and "/" in ad else ""
+    temel = "Bu, modelin sohbet için eğitilmemiş temel (base) sürümü gibi görünüyor: sorulara düzgün cevap vermez, " \
+            "reddetmeyi de bilmez, uzun uzun ya da aynı şeyi tekrar tekrar yazabilir."
+    if _TEMEL_IZI.search(son):
+        aday = _TEMEL_IZI.sub(lambda m: m.group(1) if m.group(2) else "", son).strip("-_.")
+        oner = var_mi and aday and var_mi(kurulus + aday) and not _TEMEL_IZI.search(aday)
+        return temel + (f" Sohbet sürümü: {kurulus}{aday}" if oner else "")
+    if not sablon:
+        return "Modelin sohbet şablonu yok: bu bir temel (base) model olabilir. Abliterasyon sohbet (instruct) " \
+               "modeli ister."
+    if var_mi and not _SOHBET_IZI.search(son):
+        for ek in SOHBET_EKLERI:
+            if var_mi(f"{kurulus}{son}{ek}"):
+                return temel + f" Sohbet sürümü: {kurulus}{son}{ek}"
+    return ""
+
+
 def model_bilgisi(yol: Path):
     """(bilgi sözlüğü, hata) döndürür."""
     if not yol.is_dir():
@@ -396,7 +426,11 @@ def model_bilgisi(yol: Path):
     cfg = json.loads((yol / "config.json").read_text(encoding="utf-8"))
     oku = lambda f: (yol / f).read_text(encoding="utf-8", errors="ignore") if (yol / f).exists() else ""  # noqa: E731
     sablon, ozel = _sablon_metni(oku("chat_template.jinja"), oku("tokenizer_config.json"))
-    return _bilgi_cikar(cfg, sablon, sum(f.stat().st_size for f in st), ozel), None
+    b = _bilgi_cikar(cfg, sablon, sum(f.stat().st_size for f in st), ozel)
+    u = temel_model_uyarisi(yol.name, sablon)
+    if u:
+        b["uyari"].append(u)
+    return b, None
 
 
 def _hf_token():
@@ -457,6 +491,16 @@ def hf_model_bilgisi(ad: str, sure: float = 15):
     except (urllib.error.URLError, OSError, ValueError):
         pass
     b = _bilgi_cikar(cfg, sablon, boyut, ozel)
+
+    def var_mi(hf_adi):
+        try:
+            al(f"api/models/{urllib.parse.quote(hf_adi, safe='/')}")
+            return True
+        except (urllib.error.URLError, OSError, ValueError):
+            return False
+    u = temel_model_uyarisi(ad, sablon, var_mi)
+    if u:
+        b["uyari"].append(u)
     if not boyut:
         b["uyari"].append("Modelde safetensors dosyası görünmüyor; abliterasyon için safetensors gerekir.")
     return b, None
