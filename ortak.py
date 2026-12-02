@@ -23,6 +23,7 @@ from pathlib import Path
 import yollar
 
 WINDOWS = yollar.WINDOWS
+MAC = yollar.MAC
 BURASI = yollar.BURASI
 BETIK = BURASI / "abliterasyon_tam.py"
 GB = 1e9
@@ -32,7 +33,7 @@ ASAMALAR = [("hepsi", "Hepsi: abliterasyon → GGUF → ölçüm"), ("model", "A
             ("abliterasyon", "Yalnız abliterasyon"),
             ("gguf", "Yalnız GGUF dönüştürme"), ("olcum", "Yalnız ölçüm + rapor")]
 QUANTLAR = ["Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M"]
-CIHAZLAR = ["cuda:0", "auto", "cpu"]
+CIHAZLAR = ["mps", "cpu"] if MAC else ["cuda:0", "auto", "cpu"]
 DUSUNMELER = [("otomatik", "Otomatik (modele göre)"), ("acik", "Açık: düşünerek ölç"), ("kapali", "Kapalı")]
 YONLER = [("otomatik", "Otomatik (ikisini de dene)"), ("standart", "Standart (fark-ortalama)"),
           ("dik", "Dik (zararsız ortalamaya dik)")]
@@ -81,6 +82,9 @@ def cuda_var() -> bool:
 
 
 def varsayilan_cihaz() -> str:
+    if MAC:
+        import platform
+        return "mps" if platform.machine() == "arm64" else "cpu"
     return "cuda:0" if cuda_var() else "cpu"
 
 
@@ -97,6 +101,11 @@ def bos_bellek() -> float:
         d.dwLength = ctypes.sizeof(Durum)
         ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(d))
         return float(d.ullAvailPhys)
+    if MAC:
+        try:
+            return vm_stat_bos(subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=10).stdout)
+        except (OSError, subprocess.SubprocessError):
+            return 0.0
     try:
         for satir in Path("/proc/meminfo").read_text().splitlines():
             if satir.startswith("MemAvailable:"):
@@ -104,6 +113,15 @@ def bos_bellek() -> float:
     except OSError:
         pass
     return 0.0
+
+
+def vm_stat_bos(cikti: str) -> float:
+    """macOS vm_stat çıktısından kullanılabilir bellek: boş + atıl + önbellek sayfaları (Etkinlik Monitörü'ne yakın)."""
+    m = re.search(r"page size of (\d+)", cikti)
+    if not m:
+        return 0.0
+    say = {x.group(1): int(x.group(2)) for x in re.finditer(r"Pages ([a-z][a-z ]*?):\s+(\d+)", cikti)}
+    return float(sum(say.get(k, 0) for k in ("free", "inactive", "speculative", "purgeable")) * int(m.group(1)))
 
 
 def bos_disk(yol: Path) -> float:
@@ -137,6 +155,8 @@ def dosya_ac(yol: Path) -> bool:
         return False
     if WINDOWS:
         os.startfile(str(yol))                   # noqa: S606  (Windows'un varsayılan programı)
+    elif MAC:
+        subprocess.Popen(["open", str(yol)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
         subprocess.Popen(["xdg-open", str(yol)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return True
@@ -598,6 +618,9 @@ def klasorde_goster(dosya: Path) -> bool:
         return False
     if WINDOWS:
         subprocess.Popen(["explorer", "/select,", str(dosya)])
+        return True
+    if MAC:                                           # Finder'da seçili göster
+        subprocess.Popen(["open", "-R", str(dosya)])
         return True
     try:                                              # Nautilus vb.: dosyayı seçili göster
         r = subprocess.run(["dbus-send", "--session", "--print-reply", "--dest=org.freedesktop.FileManager1",

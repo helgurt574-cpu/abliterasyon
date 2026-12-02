@@ -164,7 +164,7 @@ class Uygulama(tk.Tk):
 
         cerceve = ttk.Frame(sag)
         cerceve.pack(fill="both", expand=True)
-        yazi = "Consolas" if ortak.WINDOWS else "Monospace"
+        yazi = "Consolas" if ortak.WINDOWS else "Menlo" if ortak.MAC else "Monospace"
         self.t_log = tk.Text(cerceve, wrap="char", font=(yazi, 10), state="disabled", padx=10, pady=8,
                              relief="flat", borderwidth=1, highlightthickness=1, highlightbackground="#bbb")
         kay = ttk.Scrollbar(cerceve, command=self.t_log.yview)

@@ -201,3 +201,30 @@ class AdayTesti(unittest.TestCase):
         self.assertIn("--onceki", k[-1])
         self.assertEqual(k[-1][k[-1].index("--onceki") + 1], "x")
         self.assertEqual(k[-1][k[-1].index("--asama") + 1], "model")
+
+
+class MacTesti(unittest.TestCase):
+    def test_vm_stat(self):
+        cikti = """Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                               10000.
+Pages active:                             50000.
+Pages inactive:                           20000.
+Pages speculative:                         3000.
+Pages throttled:                              0.
+Pages wired down:                         40000.
+Pages purgeable:                           1000.
+"""
+        self.assertEqual(ortak.vm_stat_bos(cikti), (10000 + 20000 + 3000 + 1000) * 16384)
+        self.assertEqual(ortak.vm_stat_bos("bozuk"), 0.0)
+
+    def test_mac_llama_secimi(self):
+        sys.path.insert(0, str(KOK / "kurulum"))
+        import kur
+        rel = {"assets": [{"name": n} for n in ("llama-b1-bin-macos-arm64.tar.gz", "llama-b1-bin-macos-x64.tar.gz",
+                                                 "llama-b1-bin-ubuntu-x64.tar.gz")]}
+        eski = kur.MAC, kur.platform.machine
+        kur.MAC, kur.platform.machine = True, lambda: "arm64"
+        try:
+            self.assertEqual(kur.llama_secimi(rel, "metal", None)[0]["name"], "llama-b1-bin-macos-arm64.tar.gz")
+        finally:
+            kur.MAC, kur.platform.machine = eski

@@ -97,6 +97,9 @@ Bilgisayardaki boş bellek ve diski, bu modelin ihtiyacıyla karşılaştırır:
 
 Yetmiyorsa Başlat'ta uyarır. Spark sohbet uygulamasında büyük bir model açıksa önce onu kapatın.
 
+Mac'te (Apple Silicon) bellek ortaktır: model, Mac'in RAM'ine sığmalı. Kabaca 16 GB → 4B'ye kadar, 32 GB → 8B,
+64 GB → 14B. Ölçüm sırasında tarayıcı gibi büyük uygulamaları kapatmak iyi olur.
+
 ### Başlat ve Durdur
 
 - **Başlat:** üç aşamayı sırayla çalıştırır.
@@ -120,7 +123,7 @@ Varsayılanlar çoğu model için doğrudur. Değiştirmeden önce bir kez varsa
 | **KL sınırı** | 0,20 | Katman seçerken modelin normal sorulardaki davranışının en çok ne kadar değişebileceği (aşağıya bakın) | "KL < 0,2 olan aday yok" hatasında artır (ör. 0,3). Model normal sorularda bozulduysa azalt (ör. 0,1) |
 | **Yön yöntemi** | Otomatik | Reddetme yönünün nasıl hesaplanacağı (aşağıya bakın) | Genelde Otomatik kalsın. Yalnız birini denemek istersen Standart ya da Dik |
 | **GGUF türü** | Q8_0 | GGUF'un sıkıştırma düzeyi. Q8_0 en kaliteli ve en büyük; Q6_K, Q5_K_M daha küçük; Q4_K_M en küçük | Sohbette küçük dosya istiyorsan Q4_K_M. Ölçümler de bu dosyayla yapılır |
-| **Cihaz** | cuda:0 | Model nereye yüklenecek: `cuda:0` ilk GPU, `auto` birden çok GPU + sistem belleği, `cpu` yalnız işlemci | Model GPU'ya sığmıyorsa `auto` (çok yavaş). GPU yoksa `cpu` (yalnız küçük modeller) |
+| **Cihaz** | cuda:0 (Mac: mps) | Model nereye yüklenecek: `cuda:0` ilk NVIDIA GPU, `auto` birden çok GPU + sistem belleği, `mps` Apple Silicon Mac'in GPU'su, `cpu` yalnız işlemci | Model GPU'ya sığmıyorsa `auto` (çok yavaş). GPU yoksa ya da Intel Mac'te `cpu` (yalnız küçük modeller) |
 | **Düşünme** | Otomatik | Düşünen modellerin nasıl ölçüleceği: Otomatik, Açık (düşünerek ölç), Kapalı | Karma bir modeli düşünerek ölçmek istersen Açık |
 
 ### Yön yöntemi: Standart, Dik, Otomatik

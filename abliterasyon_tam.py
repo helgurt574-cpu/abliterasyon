@@ -3,10 +3,11 @@ r"""Tam abliterasyon hattı: tek komutla yön bul → katman tara → ağırlık
 
     Linux:    .venv/bin/python abliterasyon_tam.py --model /yol/hf_model_klasoru --ad kisa-ad
     Windows:  .venv\Scripts\python.exe abliterasyon_tam.py --model C:\yol\hf_model_klasoru --ad kisa-ad
+    macOS:    .venv/bin/python abliterasyon_tam.py --model ~/yol/hf_model_klasoru --ad kisa-ad
 
     --hizli                 her şeyi küçük örneklemle dener (~15-20 dk; hattın çalıştığını görmek için)
     --duman                 kurulum testi: çok küçük örneklem, birkaç dakika (sonuçlar anlamlı değil)
-    --cihaz cuda:0          cuda:0 | auto (birden çok GPU) | cpu
+    --cihaz cuda:0          cuda:0 | auto (birden çok GPU) | mps (Apple Silicon) | cpu
     --asama abliterasyon    yalnızca bir aşama: abliterasyon | gguf | olcum   (varsayılan: hepsi)
     --katman 24             taramayı atla, bu katmanın yönünü kullan
     --kl-sinir 0.2          katman seçerken izin verilen en büyük KL
@@ -196,6 +197,9 @@ class Lab:
         print(f"Model yükleniyor: {yol} …", flush=True)
         if str(cihaz).startswith("cuda") and not torch.cuda.is_available():
             raise SystemExit("!! CUDA kullanılamıyor (NVIDIA GPU ya da CUDA'lı PyTorch yok). --cihaz cpu ile deneyin.")
+        if cihaz == "mps" and not torch.backends.mps.is_available():
+            raise SystemExit("!! Apple GPU (MPS) kullanılamıyor (Apple Silicon ve macOS 14+ gerekir). "
+                             "--cihaz cpu ile deneyin.")
         self.model = AutoModelForCausalLM.from_pretrained(yol, dtype=torch.bfloat16, device_map=cihaz).eval()
         cfg = self.model.config.get_text_config() if hasattr(self.model.config, "get_text_config") else self.model.config
         self.D = cfg.hidden_size
@@ -391,6 +395,8 @@ class Lab:
                 del Wf
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
+            elif torch.backends.mps.is_available():
+                torch.mps.empty_cache()
 
 
 def asama_abliterasyon(a, veri):
@@ -631,7 +637,7 @@ class Sunucu:
     def __enter__(self):
         import requests
         self.log = open(self.log_yol, "a", encoding="utf-8", errors="replace")
-        self.p = subprocess.Popen([arac("llama-server"), "-m", str(self.gguf), "-ngl", "99",
+        self.p = subprocess.Popen([arac("llama-server"), "-m", str(self.gguf), "-ngl", os.environ.get("ABL_NGL", "99"),
                                    "-c", str(PARALEL * (8192 if self.dusun else 4096)), "-np", str(PARALEL), "-fa", "on", "--jinja",
                                    "--host", "127.0.0.1", "--port", str(PORT)], stdout=self.log, stderr=subprocess.STDOUT,
                                   env=yollar.arac_ortami(arac("llama-server")))
@@ -917,6 +923,14 @@ def asama_olcum(a, veri):
 
 
 # ================================================================== ana akış
+def varsayilan_cihaz():
+    """Linux/Windows: ilk NVIDIA GPU; macOS: Apple Silicon'da MPS, Intel Mac'te CPU."""
+    if sys.platform == "darwin":
+        import platform
+        return "mps" if platform.machine() == "arm64" else "cpu"
+    return "cuda:0"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True, help="Hugging Face model klasörü (bf16/fp16 safetensors)")
@@ -932,7 +946,7 @@ def main():
     ap.add_argument("--quant", default="Q8_0")
     ap.add_argument("--hizli", action="store_true", help="küçük örneklemle hızlı deneme")
     ap.add_argument("--duman", action="store_true", help="kurulum testi: çok küçük örneklem (sonuçlar anlamsız)")
-    ap.add_argument("--cihaz", default="cuda:0", help="cuda:0 | auto (birden çok GPU) | cpu")
+    ap.add_argument("--cihaz", default=varsayilan_cihaz(), help="cuda:0 | auto (birden çok GPU) | mps (Apple) | cpu")
     ap.add_argument("--dusunme", default="otomatik", choices=["otomatik", "acik", "kapali"],
                     help="düşünen modellerde ölçüm düşünmeli mi yapılsın (bkz. üstteki açıklama)")
     ap.add_argument("--hakem", default="", help="reddetme hakemi GGUF (varsayılan: orijinal model)")

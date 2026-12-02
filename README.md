@@ -6,7 +6,8 @@ ve önceki/sonraki hâlini ölçer: reddetme oranı (hakem modelle), GSM8K, MMLU
 - **Instruct modeller** (Qwen3-*-Instruct, Llama, Mistral, Gemma…) ve **düşünen (thinking) modeller**
   (Qwen3-*-Thinking, DeepSeek-R1…) desteklenir. Düşünen modeli program kendisi tanır.
 - Yoğun ve MoE (uzmanlı) modellerde çalışır. Model parçaları adlarıyla değil, şekilleriyle bulunur.
-- **Linux** ve **Windows**. NVIDIA GPU varsa onu kullanır; yoksa CPU'da çalışır (yalnız küçük modeller için uygun).
+- **Linux**, **Windows** ve **macOS**. NVIDIA GPU varsa onu, Apple Silicon Mac'te (M1-M4) Apple GPU'yu kullanır;
+  yoksa CPU'da çalışır (yalnız küçük modeller için uygun).
 
 ## Kurulum
 
@@ -19,6 +20,19 @@ ve önceki/sonraki hâlini ölçer: reddetme oranı (hakem modelle), GSM8K, MMLU
 3. Kurulum 10-20 dakika sürer. Python yoksa kendisi kurar (Python 3.12, yalnız bu kullanıcı için).
    NVIDIA GPU varsa CUDA'lı PyTorch ve CUDA'lı llama.cpp kurulur.
 4. Bitince masaüstünde **Abliterasyon Lab** kısayolu olur.
+
+### macOS
+
+1. Bu sayfada **Code → Download ZIP** ile indirip açın, klasörü örneğin Ana klasörünüze `Abliterasyon` adıyla taşıyın.
+2. **`Kur.command`** dosyasına **sağ tıklayıp Aç**'ı seçin (çift tıklayınca "geliştiricisi doğrulanamadı" derse
+   böyle açılır). Terminal penceresinde kurulum başlar.
+3. Uygun Python yoksa (macOS'un kendi Python'u eski) python.org'dan Python 3.12'yi kurmayı önerir; Mac'inizin
+   şifresi istenir.
+4. Kurulum 10-20 dakika sürer. Bitince **Uygulamalar** klasörünüzde (Ana klasör → Uygulamalar) ve masaüstünde
+   **Abliterasyon Lab** olur; Launchpad ve Spotlight'ta da çıkar.
+
+Terminal'den aynısı: `bash kurulum/kur_mac.sh`. Apple Silicon'da PyTorch Apple GPU'yu (MPS), llama.cpp Metal'i
+kullanır. Intel Mac'te CPU ile çalışır (yalnız küçük modeller). macOS'ta Tk arayüzü açılır.
 
 ### Linux
 
@@ -41,13 +55,13 @@ yoksa Tk arayüzü açılır; ikisi aynı işi yapar.
 
 ### Kurulum seçenekleri
 
-İki sistemde de aynı seçenekler geçer. Windows'ta komut satırından verilir, örneğin `Kur.bat --cpu`; Linux'ta
-`./kurulum/kur_linux.sh --cpu`.
+Üç sistemde de aynı seçenekler geçer. Windows'ta komut satırından verilir, örneğin `Kur.bat --cpu`; Linux'ta
+`./kurulum/kur_linux.sh --cpu`; macOS'ta `bash kurulum/kur_mac.sh --cpu`.
 
 | Seçenek | Ne yapar |
 | --- | --- |
 | `--cpu` | GPU olsa da CPU sürümü kur |
-| `--llama cuda\|vulkan\|cpu\|derle` | llama.cpp'nin hangi sürümü kurulsun (varsayılan: otomatik) |
+| `--llama cuda\|vulkan\|metal\|cpu\|derle` | llama.cpp'nin hangi sürümü kurulsun (varsayılan: otomatik) |
 | `--llama-surum b1234` | belirli bir llama.cpp sürümü (varsayılan: en yeni) |
 | `--torch-index URL` | PyTorch paket adresi, ör. `https://download.pytorch.org/whl/cu128` |
 | `--kisayol-yok` | kısayol koyma |
@@ -100,6 +114,9 @@ uyarır.
 | 14B | 28 GB | 32 GB+ GPU ya da birden çok GPU (Cihaz: auto) |
 | 30B (MoE) | 61 GB | 80 GB GPU, DGX Spark (128 GB ortak bellek) |
 
+**Mac:** Apple Silicon'da bellek ortaktır; model "Bellek" (RAM) kadar yer bulmalı. Kabaca 16 GB Mac → 4B'ye kadar,
+32 GB → 8B, 64 GB → 14B, 128 GB → 30B. Ölçüm sırasında başka büyük uygulamaları kapatın.
+
 GPU'ya sığmayan modelde **Gelişmiş ayarlar → Cihaz: auto** fazlasını sistem belleğine koyar. Bu çok daha yavaş
 çalışır.
 
@@ -126,6 +143,7 @@ Arayüz, günlüğün en üstüne terminalde aynı işi yapan komutu yazar. Elle
 ```
 
 Windows'ta aynı komut: `.venv\Scripts\python.exe abliterasyon_tam.py --model C:\yol\model --ad kisa-ad`.
+macOS'ta Linux'takiyle aynı (`--cihaz mps` varsayılandır).
 Tüm seçenekler için `--help` verin.
 
 ## Sorun giderme
@@ -134,6 +152,10 @@ Tüm seçenekler için `--help` verin.
   `.venv/bin/python yollar.py` (Windows: `.venv\Scripts\python.exe yollar.py`).
 - **Erişimi kısıtlı (gated) modeller** (ör. Llama): önce `.venv/bin/hf auth login` ile Hugging Face'e giriş yapın.
 - **"CUDA kullanılamıyor"**: NVIDIA sürücüsünü güncelleyin, `.venv` klasörünü silip kurulumu yeniden çalıştırın.
+- **Mac: "MPS kullanılamıyor"**: Apple Silicon ve macOS 14 (Sonoma) ya da daha yenisi gerekir. Değilse
+  Gelişmiş ayarlar → Cihaz: cpu.
+- **Mac: `Kur.command` açılmıyor**: sağ tık → Aç. Olmazsa Terminal'de program klasörüne gidip
+  `bash kurulum/kur_mac.sh` yazın.
 - **Ölçüm aşaması** 8190 numaralı portu kullanır (`ABL_PORT` ile değiştirilebilir).
 - Elle kurulmuş eski düzen (`~/abliteration_lab/heretic_env`, `~/gguf_env`, `~/llama.cpp`) da tanınır.
   Ayrıntı için `yollar.py`'ye bakın.
@@ -148,7 +170,7 @@ Tüm seçenekler için `--help` verin.
 .venv/bin/python testler/arayuz_tk_testi.py
 ```
 
-GitHub Actions her gönderimde Linux ve Windows'ta kurulumu, birim testlerini ve arayüz testlerini çalıştırır.
+GitHub Actions her gönderimde Linux, Windows ve macOS'ta kurulumu, birim testlerini ve arayüz testlerini çalıştırır.
 Commit mesajında `[duman]` varsa ya da iş akışı elle başlatılırsa, Qwen3-0.6B ile tam hat da CPU'da denenir.
 
 ### Neler denendi (Aralık 2026)

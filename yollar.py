@@ -1,4 +1,4 @@
-"""Programın kullandığı dış araçların yerleri (Linux ve Windows).
+"""Programın kullandığı dış araçların yerleri (Linux, Windows, macOS).
 
 Her yol şu sırayla aranır:
   1. ortam değişkeni (ABL_PYTHON, ABL_GGUF_PYTHON, ABL_LLAMA_BIN, ABL_LLAMA_KAYNAK, ABL_SONUCLAR, ABL_GGUF)
@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 WINDOWS = os.name == "nt"
+MAC = sys.platform == "darwin"
 EXE = ".exe" if WINDOWS else ""
 BURASI = Path(__file__).resolve().parent
 EV = Path.home()
@@ -71,11 +72,14 @@ def llama_arac(ad: str) -> Path | None:
 
 
 def arac_ortami(arac: Path | str) -> dict:
-    """llama.cpp araçları için ortam: Linux'ta hazır derlemenin kitaplıkları (libggml, libcudart) yanında durur."""
+    """llama.cpp araçları için ortam: Linux/macOS'ta hazır derlemenin kitaplıkları (libggml…) yanında durur."""
     env = dict(os.environ)
     if not WINDOWS:
         k = str(Path(arac).parent)
         env["LD_LIBRARY_PATH"] = k + (os.pathsep + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+        if MAC:
+            env["DYLD_LIBRARY_PATH"] = k + (os.pathsep + env["DYLD_LIBRARY_PATH"] if env.get("DYLD_LIBRARY_PATH")
+                                            else "")
     return env
 
 

@@ -1,4 +1,4 @@
-# Her gönderimde: Linux ve Windows'ta kurulum betiği (CPU), birim testleri, arayüz testleri.
+# Her gönderimde: Linux, Windows ve macOS'ta kurulum betiği (CPU), birim testleri, arayüz testleri.
 # Uçtan uca deneme (Qwen3-0.6B ile tam hat, --duman): commit mesajında [duman] varsa ya da elle çalıştırınca.
 name: test
 
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:
@@ -39,6 +39,7 @@ jobs:
           path: |
             ~/.cache/pip
             ~/AppData/Local/pip/Cache
+            ~/Library/Caches/pip
             ~/.cache/huggingface
           key: ${{ runner.os }}-abl-${{ hashFiles('requirements.txt') }}-v1
 
@@ -47,6 +48,10 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 >/dev/null
           bash kurulum/kur_linux.sh --cpu --evet
+
+      - name: Kurulum (macOS, kur_mac.sh)
+        if: runner.os == 'macOS'
+        run: bash kurulum/kur_mac.sh --cpu --evet
 
       - name: Kurulum (Windows, Kur.bat)
         if: runner.os == 'Windows'
@@ -65,6 +70,11 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
             ls "$USERPROFILE/Desktop/Abliterasyon Lab.lnk" "$APPDATA/Microsoft/Windows/Start Menu/Programs/Abliterasyon Lab.lnk"
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            UYG="$HOME/Applications/Abliterasyon Lab.app"
+            cat "$UYG/Contents/MacOS/abliterasyon"
+            plutil -lint "$UYG/Contents/Info.plist"
+            ls -la "$UYG/Contents/Resources" "$HOME/Desktop/Abliterasyon Lab.app"
           else
             cat ~/.local/share/applications/lab.abliterasyon.Arayuz.desktop
             ls ~/.local/share/icons/hicolor/scalable/apps/lab.abliterasyon.Arayuz.svg
@@ -81,6 +91,8 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
             .venv/Scripts/python.exe testler/arayuz_tk_testi.py
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            .venv/bin/python testler/arayuz_tk_testi.py
           else
             xvfb-run -a .venv/bin/python testler/arayuz_tk_testi.py
           fi

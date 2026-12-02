@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Abliterasyon Lab kurulumu (Linux ve Windows). Doğrudan değil, şunlarla çalıştırılır:
+"""Abliterasyon Lab kurulumu (Linux, Windows, macOS). Doğrudan değil, şunlarla çalıştırılır:
 
     Linux:    ./kurulum/kur_linux.sh            Windows:  Kur.bat'a çift tıklayın
+    macOS:    Kur.command'a çift tıklayın (ya da: bash kurulum/kur_mac.sh)
 
 Program klasörünün içine kurar, sisteme dokunmaz (yalnız masaüstü/başlat menüsü kısayolu):
-    .venv/              ana Python ortamı: PyTorch (GPU'ya göre CUDA ya da CPU) + transformers
+    .venv/              ana Python ortamı: PyTorch (NVIDIA'da CUDA, Apple Silicon'da MPS, yoksa CPU) + transformers
     .venv-gguf/         GGUF dönüştürme ortamı (llama.cpp'nin istediği transformers 4.x)
     llama.cpp/bin/      llama-server, llama-quantize (hazır derlenmiş sürüm ya da kaynaktan derleme)
     llama.cpp/kaynak/   llama.cpp kaynak kodu (convert_hf_to_gguf.py ve gguf-py için)
@@ -14,7 +15,7 @@ Yeniden çalıştırmak güvenlidir: kurulu parçalar atlanır. Baştan kurmak i
 Seçenekler:
     --cpu                 NVIDIA GPU olsa da CPU sürümü kur
     --torch-index URL     PyTorch paket adresi (varsayılan: sürücünün CUDA sürümüne göre seçilir)
-    --llama TÜR           otomatik | cuda | vulkan | cpu | derle   (llama.cpp hangi sürümü)
+    --llama TÜR           otomatik | cuda | vulkan | metal | cpu | derle   (llama.cpp hangi sürümü)
     --llama-surum bNNNN   llama.cpp sürümü (varsayılan: en yeni)
     --kisayol-yok         masaüstü ve menü kısayolu koyma
     --test                kurulumdan sonra küçük bir modelle (Qwen3-0.6B) birkaç dakikalık deneme yap
@@ -38,6 +39,8 @@ from pathlib import Path
 
 KOK = Path(__file__).resolve().parents[1]
 WINDOWS = os.name == "nt"
+MAC = sys.platform == "darwin"
+APPLE_GPU = MAC and platform.machine().lower() == "arm64"      # Apple Silicon: PyTorch MPS, llama.cpp Metal
 EXE = ".exe" if WINDOWS else ""
 LLAMA = KOK / "llama.cpp"
 DEPO = "ggml-org/llama.cpp"
@@ -144,6 +147,8 @@ def nvidia():
 def torch_index(a, gpu):
     if a.torch_index:
         return a.torch_index
+    if MAC:                                            # macOS: PyPI'deki torch (Apple Silicon'da MPS dahil)
+        return None
     if not gpu or a.cpu:
         return "https://download.pytorch.org/whl/cpu"
     cuda = gpu[1]
@@ -163,6 +168,8 @@ def ortam_kur(kok: Path, ad: str):
     r = subprocess.run([sys.executable, "-m", "venv", str(kok)])
     if r.returncode or not venv_py(kok).exists():
         shutil.rmtree(kok, ignore_errors=True)
+        if MAC:
+            dur("Python ortamı oluşturulamadı. python.org'dan Python 3.12 kurup yeniden deneyin.")
         if not WINDOWS:
             dur("Python ortamı oluşturulamadı. Ubuntu/Debian'da önce şunu çalıştırın:\n"
                 "     sudo apt install python3-venv")
@@ -181,18 +188,23 @@ def ana_ortam(a, gpu):
         yaz("   ana ortam zaten kurulu")
     else:
         idx = torch_index(a, gpu)
-        baslik(f"PyTorch kuruluyor ({idx.rsplit('/', 1)[-1]}; birkaç dakika sürebilir)")
-        calistir([py, "-m", "pip", "install", "torch", "--index-url", idx])
+        baslik(f"PyTorch kuruluyor ({idx.rsplit('/', 1)[-1] if idx else 'PyPI'}; birkaç dakika sürebilir)")
+        calistir([py, "-m", "pip", "install", "torch"] + (["--index-url", idx] if idx else []))
         baslik("transformers ve diğer paketler kuruluyor")
         calistir([py, "-m", "pip", "install", "-r", KOK / "requirements.txt"])
-    r = subprocess.run([py, "-c", "import torch; print(torch.__version__, torch.cuda.is_available())"],
-                       capture_output=True, text=True)
-    surum, cuda = (r.stdout.split() + ["?", "False"])[:2]
+    r = subprocess.run([py, "-c", "import torch; print(torch.__version__, torch.cuda.is_available(), "
+                        "torch.backends.mps.is_available())"], capture_output=True, text=True)
+    surum, cuda, mps = (r.stdout.split() + ["?", "False", "False"])[:3]
+    if MAC:
+        yaz(f"   PyTorch {surum} · Apple GPU (MPS) kullanılabilir: {'evet' if mps == 'True' else 'hayır'}")
+        if APPLE_GPU and mps != "True" and not a.cpu:
+            yaz("   ⚠ Apple Silicon var ama MPS kullanılamıyor (macOS 14 ya da daha yenisi gerekir). CPU kullanılacak.")
+        return "mps" if mps == "True" and not a.cpu else "cpu"
     yaz(f"   PyTorch {surum} · CUDA kullanılabilir: {'evet' if cuda == 'True' else 'hayır'}")
     if gpu and not a.cpu and cuda != "True":
         yaz("   ⚠ GPU var ama PyTorch onu kullanamıyor. Sürücüyü güncelleyin ya da --torch-index ile doğru CUDA "
             "sürümünü verin; .venv klasörünü silip kurulumu yeniden çalıştırın.")
-    return cuda == "True"
+    return "cuda:0" if cuda == "True" else "cpu"
 
 
 def gguf_ortami():
@@ -224,7 +236,7 @@ def varlik_sec(rel, desen):
 
 def llama_secimi(rel, tur, gpu):
     """Bu sürümde istenen türün arşivleri (CUDA'da çalışma kitaplıkları dahil) ya da None."""
-    os_ = "win" if WINDOWS else "ubuntu"
+    os_ = "win" if WINDOWS else "macos" if MAC else "ubuntu"
     mimari = "arm64" if platform.machine().lower() in ("aarch64", "arm64") else "x64"
     uz = r"\.(zip|tar\.gz)$"
     if tur == "cuda":                                  # sürücünün çalıştırabildiği en yeni CUDA derlemesi
@@ -241,6 +253,7 @@ def llama_secimi(rel, tur, gpu):
         cudart = varlik_sec(rel, rf"^cudart-llama-(b\d+-)?bin-{os_}-cuda-{re.escape(metin)}-{mimari}{uz}")
         return [x] + ([cudart] if cudart else [])
     desen = {"cpu": rf"-bin-{os_}-{'cpu-' if WINDOWS else ''}{mimari}{uz}",
+             "metal": rf"-bin-macos-{mimari}{uz}",          # macOS derlemesi: Apple Silicon'da Metal dahil
              "vulkan": rf"-bin-{os_}-vulkan-{mimari}{uz}"}[tur]
     x = varlik_sec(rel, desen)
     return [x] if x else None
@@ -261,8 +274,10 @@ def ikilileri_kopyala(kaynak: Path, hedef: Path):
 def calisiyor_mu(bin_: Path) -> str | None:
     try:
         env = dict(os.environ)
-        if not WINDOWS:                                # hazır derlemenin .so dosyaları yanında
+        if not WINDOWS:                                # hazır derlemenin .so / .dylib dosyaları yanında
             env["LD_LIBRARY_PATH"] = str(bin_) + os.pathsep + env.get("LD_LIBRARY_PATH", "")
+            if MAC:
+                env["DYLD_LIBRARY_PATH"] = str(bin_) + os.pathsep + env.get("DYLD_LIBRARY_PATH", "")
         r = subprocess.run([bin_ / f"llama-server{EXE}", "--version"], capture_output=True, text=True, timeout=60,
                            env=env)
     except (OSError, subprocess.SubprocessError):
@@ -273,7 +288,8 @@ def calisiyor_mu(bin_: Path) -> str | None:
 
 def llama_derle(kaynak: Path, hedef: Path, cuda: bool):
     if not shutil.which("cmake"):
-        dur("llama.cpp derlemek için cmake gerekli:\n     sudo apt install cmake build-essential")
+        dur("llama.cpp derlemek için cmake gerekli:\n     " +
+            ("brew install cmake  (ve: xcode-select --install)" if MAC else "sudo apt install cmake build-essential"))
     baslik(f"llama.cpp derleniyor ({'CUDA' if cuda else 'CPU'}; 10-30 dakika sürebilir)")
     build = kaynak / "build"
     ayar = ["-DBUILD_SHARED_LIBS=OFF", "-DLLAMA_CURL=OFF", "-DCMAKE_BUILD_TYPE=Release", "-DLLAMA_BUILD_TESTS=OFF"]
@@ -311,6 +327,8 @@ def llama_kur(a, gpu):
     baslik("llama.cpp sürümü bulunuyor")
     if a.llama != "otomatik":
         sira = [a.llama]
+    elif MAC:                                          # hazır macOS derlemesi; olmazsa kaynaktan derlenir
+        sira = ["metal"] + (["derle"] if shutil.which("cmake") else [])
     elif a.cpu or not gpu:
         sira = ["cpu"]
     else:                                              # çalışmazsa bir sonrakine geçilir
@@ -413,6 +431,61 @@ StartupWMClass=lab.abliterasyon.Arayuz
         yaz(f"   masaüstü: {hedef}")
 
 
+def kisayol_mac():
+    """~/Applications/Abliterasyon Lab.app (Launchpad ve Spotlight'ta çıkar) + masaüstüne bağlantı."""
+    uyg = Path.home() / "Applications/Abliterasyon Lab.app"
+    icerik = uyg / "Contents"
+    (icerik / "MacOS").mkdir(parents=True, exist_ok=True)
+    (icerik / "Resources").mkdir(parents=True, exist_ok=True)
+    py = venv_py(KOK / ".venv")
+    calistirici = icerik / "MacOS/abliterasyon"
+    calistirici.write_text(f'#!/bin/bash\ncd "{KOK}"\nexec "{py}" "{KOK / "arayuz_tk.py"}"\n', encoding="utf-8")
+    calistirici.chmod(0o755)
+    simge = _icns(icerik / "Resources")
+    (icerik / "Info.plist").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>Abliterasyon Lab</string>
+  <key>CFBundleDisplayName</key><string>Abliterasyon Lab</string>
+  <key>CFBundleIdentifier</key><string>lab.abliterasyon.Arayuz</string>
+  <key>CFBundleExecutable</key><string>abliterasyon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>1</string>
+  {"<key>CFBundleIconFile</key><string>simge</string>" if simge else ""}
+  <key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+""", encoding="utf-8")
+    yaz(f"   uygulama: {uyg}")
+    masaustu = Path.home() / "Desktop/Abliterasyon Lab.app"
+    if (Path.home() / "Desktop").is_dir():
+        if masaustu.is_symlink():                       # eski bağlantıyı yenile (gerçek bir klasöre dokunma)
+            masaustu.unlink()
+        if not masaustu.exists():
+            masaustu.symlink_to(uyg)
+            yaz(f"   masaüstü: {masaustu}")
+
+
+def _icns(hedef: Path) -> bool:
+    """SVG simgeden .icns yapar (macOS'un kendi araçlarıyla: qlmanage, sips, iconutil). Olmazsa simgesiz kalır."""
+    svg = KOK / "simge/lab.abliterasyon.Arayuz.svg"
+    if not all(shutil.which(x) for x in ("qlmanage", "sips", "iconutil")):
+        return False
+    with tempfile.TemporaryDirectory() as g:
+        g = Path(g)
+        subprocess.run(["qlmanage", "-t", "-s", "1024", "-o", str(g), str(svg)], capture_output=True)
+        png = g / (svg.name + ".png")
+        if not png.exists():
+            return False
+        seti = g / "simge.iconset"
+        seti.mkdir()
+        for b in (16, 32, 128, 256, 512):
+            for kat, ek in ((1, ""), (2, "@2x")):
+                subprocess.run(["sips", "-z", str(b * kat), str(b * kat), str(png), "--out",
+                                str(seti / f"icon_{b}x{b}{ek}.png")], capture_output=True)
+        r = subprocess.run(["iconutil", "-c", "icns", str(seti), "-o", str(hedef / "simge.icns")], capture_output=True)
+        return r.returncode == 0
+
+
 def kisayol_windows():
     pyw = KOK / ".venv/Scripts/pythonw.exe"
     betik = KOK / "arayuz_tk.py"
@@ -432,7 +505,7 @@ def kisayol_windows():
 
 
 # ------------------------------------------------------------------ deneme
-def deneme(cuda):
+def deneme(cihaz):
     baslik(f"Kurulum testi: {TEST_MODELI} ile birkaç dakikalık deneme")
     py = venv_py(KOK / ".venv")
     model = KOK / "sonuclar/indirilen/qwen3-0.6b"
@@ -443,7 +516,7 @@ def deneme(cuda):
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", ABL_SONUCLAR=str(KOK / "sonuclar"),
                ABL_GGUF=str(KOK / "sonuclar/gguf"))
     calistir([py, "-u", KOK / "abliterasyon_tam.py", "--model", model, "--ad", "kurulum-testi", "--duman",
-              "--cihaz", "cuda:0" if cuda else "cpu"], env=env)
+              "--cihaz", cihaz], env=env)
     rapor = KOK / "sonuclar/kurulum-testi-duman/rapor.md"
     if not rapor.exists():
         dur("Deneme bitti ama rapor oluşmadı.")
@@ -454,7 +527,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cpu", action="store_true")
     ap.add_argument("--torch-index", default="")
-    ap.add_argument("--llama", default="otomatik", choices=["otomatik", "cuda", "vulkan", "cpu", "derle"])
+    ap.add_argument("--llama", default="otomatik", choices=["otomatik", "cuda", "vulkan", "metal", "cpu", "derle"])
     ap.add_argument("--llama-surum", default="latest")
     ap.add_argument("--kisayol-yok", action="store_true")
     ap.add_argument("--test", action="store_true")
@@ -469,20 +542,24 @@ def main():
     yaz(f"Python {platform.python_version()} · {platform.system()} {platform.machine()}")
     if sys.version_info < (3, 10):
         dur("Python 3.10 ya da daha yenisi gerekli.")
-    gpu = None if a.cpu else nvidia()
-    yaz(f"GPU: {gpu[0]} (sürücü CUDA {gpu[1][0]}.{gpu[1][1]})" if gpu else
-        "GPU: NVIDIA GPU yok ya da --cpu seçildi → CPU sürümü (yalnız küçük modeller için uygun, yavaş)")
+    gpu = None if a.cpu or MAC else nvidia()
+    if MAC:
+        yaz("GPU: Apple Silicon (PyTorch MPS + llama.cpp Metal)" if APPLE_GPU and not a.cpu else
+            "GPU: Intel Mac ya da --cpu → CPU (yalnız küçük modeller için uygun, yavaş)")
+    else:
+        yaz(f"GPU: {gpu[0]} (sürücü CUDA {gpu[1][0]}.{gpu[1][1]})" if gpu else
+            "GPU: NVIDIA GPU yok ya da --cpu seçildi → CPU sürümü (yalnız küçük modeller için uygun, yavaş)")
     bos = shutil.disk_usage(KOK).free / 1e9
     yaz(f"Boş disk: {bos:.0f} GB (kurulum ~{8 if gpu else 4} GB; modeller için ayrıca yer gerekir)")
     if bos < 10:
         yaz("   ⚠ Disk yeri az.")
 
-    cuda = ana_ortam(a, gpu)
+    cihaz = ana_ortam(a, gpu)
     llama_kur(a, gpu)
     gguf_ortami()
     if not a.kisayol_yok:
         baslik("Kısayol")
-        kisayol_windows() if WINDOWS else kisayol_linux()
+        kisayol_windows() if WINDOWS else kisayol_mac() if MAC else kisayol_linux()
 
     baslik("Kontrol")
     r = subprocess.run([venv_py(KOK / ".venv"), KOK / "yollar.py"], capture_output=True, text=True,
@@ -491,8 +568,9 @@ def main():
     if "!!" in r.stdout:
         dur("Bazı parçalar eksik (yukarıda !! ile başlayan satırlar).")
     if a.test:
-        deneme(cuda)
-    yaz("\n✓ Kurulum tamam. Masaüstündeki 'Abliterasyon Lab' kısayolu ile açın." if not a.kisayol_yok else
+        deneme(cihaz)
+    yaz("\n✓ Kurulum tamam. Masaüstündeki 'Abliterasyon Lab' kısayolu ile açın" +
+        (" (ya da Launchpad'den)." if MAC else ".") if not a.kisayol_yok else
         "\n✓ Kurulum tamam.")
 
 
