@@ -58,6 +58,16 @@ def main():
     app = arayuz_tk.Uygulama()
     app.update()
 
+    # 0. pencere düzeni: sol sütun (model kutusu, Başlat) görünür ve yeterince geniş olmalı
+    girisler = [w for w in tum_cocuklar(app) if isinstance(w, arayuz_tk.ttk.Entry)
+                and str(w.cget("textvariable")) == str(app.v_model)]
+    assert girisler, "model kutusu yok"
+    kutu = girisler[0]
+    assert kutu.winfo_viewable() and kutu.winfo_width() > 200, (kutu.winfo_viewable(), kutu.winfo_width())
+    assert app.b_baslat.winfo_viewable() and app.b_baslat.winfo_width() > 80, app.b_baslat.winfo_width()
+    assert app.sol_kaydirma.winfo_width() >= arayuz_tk.GENISLIK, app.sol_kaydirma.winfo_width()
+    print(f"✓ pencere düzeni (sol sütun {app.sol_kaydirma.winfo_width()} px, model kutusu {kutu.winfo_width()} px)")
+
     # 1. model bilgisi
     model = GECICI / "Sahte-Model-7B"
     model.mkdir()

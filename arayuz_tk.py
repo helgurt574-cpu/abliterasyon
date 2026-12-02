@@ -62,7 +62,12 @@ class KaydirmaliCerceve(ttk.Frame):
         self.ic.bind("<Leave>", lambda _e: self._tekerlek(False))
 
     def _boyut(self, *_):
-        self.tuval.configure(scrollregion=self.tuval.bbox("all"), width=self.ic.winfo_reqwidth())
+        self.tuval.configure(scrollregion=self.tuval.bbox("all"))
+
+    def genislige_uy(self, en_az=0):
+        """Tuvali içeriğin istediği genişliğe ayarla (Canvas kendiliğinden içeriğe göre büyümez)."""
+        self.update_idletasks()
+        self.tuval.configure(width=max(en_az, self.ic.winfo_reqwidth()))
 
     def _tekerlek(self, ac):
         for olay in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
@@ -116,12 +121,13 @@ class Uygulama(tk.Tk):
         self.aday_pen = None
         ayar = ortak.ayar_oku()
 
-        govde = ttk.PanedWindow(self, orient="horizontal")
-        govde.pack(fill="both", expand=True)
-        sol_dis = ttk.Frame(govde, padding=(14, 14, 6, 14))
-        sag = ttk.Frame(govde, padding=(8, 14, 14, 14))
-        govde.add(sol_dis, weight=0)
-        govde.add(sag, weight=1)
+        # sol sütun sabit genişlikte, sağ taraf kalan yeri alır. (ttk.PanedWindow kullanılmıyor: macOS'ta sol bölme
+        # içerik ölçülmeden yerleşip sıfır genişlikte kalabiliyordu.)
+        sol_dis = ttk.Frame(self, padding=(14, 14, 6, 14))
+        sol_dis.pack(side="left", fill="y")
+        ttk.Separator(self, orient="vertical").pack(side="left", fill="y")
+        sag = ttk.Frame(self, padding=(8, 14, 14, 14))
+        sag.pack(side="left", fill="both", expand=True)
 
         # ---------------- sol: ayarlar (kaydırılabilir) + Başlat/Durdur
         dugmeler = ttk.Frame(sol_dis)
@@ -132,6 +138,7 @@ class Uygulama(tk.Tk):
         self.b_durdur.pack(side="left", fill="x", expand=True, padx=(10, 0), ipady=6)
         kaydirma = KaydirmaliCerceve(sol_dis)
         kaydirma.pack(fill="both", expand=True)
+        self.sol_kaydirma = kaydirma
         sol = kaydirma.ic
 
         self.v_model = tk.StringVar(value=ayar.get("model", ""))
@@ -287,6 +294,7 @@ class Uygulama(tk.Tk):
         self.v_cihaz.trace_add("write", lambda *_: self._kaynak_guncelle())
         self.bind_all("<F1>", lambda *_: self._kilavuz_ac())
         self.protocol("WM_DELETE_WINDOW", self._kapanirken)
+        self.sol_kaydirma.genislige_uy(en_az=GENISLIK + 40)
         self._bilgi_guncelle()
         if ortak.kurulum_eksikleri():
             self.l_durum.configure(text="⚠ Kurulum eksik: Başlat'a basınca ayrıntı görünür")
@@ -321,6 +329,7 @@ class Uygulama(tk.Tk):
             self.f_gelismis.pack(fill="x")
         else:
             self.f_gelismis.pack_forget()
+        self.sol_kaydirma.genislige_uy(en_az=GENISLIK + 40)
 
     def _model_sec(self):
         d = filedialog.askdirectory(title="Model klasörünü seç", mustexist=True, parent=self)
