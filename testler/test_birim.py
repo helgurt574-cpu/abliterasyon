@@ -120,3 +120,84 @@ class Hat(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DusunmeTuruTesti(unittest.TestCase):
+    """Arayüzün model türü kararı (şablonu çizerek), abliterasyon_tam.dusunme_turu ile aynı olmalı."""
+
+    def test_turler(self):
+        import ortak
+        instruct = "{% for m in messages %}{{ m.content.split('</think>')[-1] }}{% endfor %}" \
+                   "{% if add_generation_prompt %}<|im_start|>assistant\n{% endif %}"
+        karma = "{% for m in messages %}{{ m.content }}{% endfor %}{% if add_generation_prompt %}A:" \
+                "{% if enable_thinking is defined and enable_thinking is false %}<think>\n\n</think>\n\n{% endif %}" \
+                "{% endif %}"
+        dusunen = "{% for m in messages %}{{ m.content }}{% endfor %}{% if add_generation_prompt %}A:<think>\n" \
+                  "{% endif %}"
+        self.assertEqual(ortak.dusunme_turu(instruct, {}), "yok")
+        self.assertEqual(ortak.dusunme_turu(karma, {}), "secmeli")
+        self.assertEqual(ortak.dusunme_turu(dusunen, {}), "zorunlu")
+        self.assertEqual(ortak.dusunme_turu("{{ messages }}", {}), "yok")
+
+
+class DikYonTesti(unittest.TestCase):
+    def test_dik_yon(self):
+        import torch
+        g = torch.Generator().manual_seed(0)
+        fark, ort = torch.randn(5, 64, generator=g), torch.randn(5, 64, generator=g)
+        p = tam.dik_yon(fark, ort)
+        u = ort / ort.norm(dim=-1, keepdim=True)
+        self.assertTrue(torch.allclose(p.norm(dim=-1), torch.ones(5), atol=1e-5))     # birim
+        self.assertTrue(torch.allclose((p * u).sum(-1), torch.zeros(5), atol=1e-5))   # zararsız ortalamaya dik
+        self.assertTrue(((p * fark).sum(-1) > 0).all())                               # aynı yönü gösteriyor
+
+
+class KilavuzTesti(unittest.TestCase):
+    def test_md_html(self):
+        md = ("# Baş\n\nBir **kalın** ve `<think>` kodu.\n\n## Bölüm\n\n- bir\n  devamı\n- iki\n\n1. ilk\n2. ikinci\n\n"
+              "| A | B |\n| --- | --- |\n| `x` | **y** |\n\n> not\n> devam\n\n```\na < b\n```\n")
+        h = ortak.md_html(md, "Deneme")
+        for parca in ("<h1>Baş</h1>", "<strong>kalın</strong>", "<code>&lt;think&gt;</code>", '<h2 id="b1">Bölüm</h2>',
+                      "<li>bir devamı</li>", "<ol><li>ilk</li><li>ikinci</li></ol>", "<th>A</th>",
+                      "<td><code>x</code></td>", "<blockquote><p>not devam</p></blockquote>", "<pre><code>a &lt; b",
+                      '<a href="#b1">Bölüm</a>'):
+            self.assertIn(parca, h)
+
+    def test_kilavuz_tamami(self):
+        h = ortak.md_html(ortak.KILAVUZ.read_text(encoding="utf-8"), "Kılavuz")
+        self.assertNotIn("**", h)
+        self.assertNotIn("| ---", h)
+
+
+class AdayTesti(unittest.TestCase):
+    def test_adaylar_ve_ad(self):
+        bilgi = {"katman": 16, "yon_yontemi": "dik", "tarama": [
+            {"katman": 16, "yon": "dik", "red": 6, "n": 16, "kl": 0.19},
+            {"katman": 16, "yon": "standart", "red": 2, "n": 16, "kl": 0.7},
+            {"katman": 9, "red": 16, "n": 16, "kl": 0.12}]}
+        a = ortak.adaylar(bilgi)
+        self.assertEqual([(x["katman"], x["yon"]) for x in a], [(16, "standart"), (16, "dik"), (9, "standart")])
+        self.assertEqual([x["secili"] for x in a], [False, True, False])
+        self.assertEqual(a[0]["degerlendirme"], "belirgin fark")
+        self.assertEqual(ortak.turetilmis_ad("qwen3-4b", 16, "dik"), "qwen3-4b-k16-dik")
+        self.assertEqual(ortak.turetilmis_ad("qwen3-4b-k16-dik-hizli", 20, "standart"), "qwen3-4b-k20-standart")
+
+    def test_orijinal_gguf_onceki_sonuctan(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "s/yeni/hf_model").mkdir(parents=True)
+            (d / "s/yeni/hf_model/abliteration.json").write_text(json.dumps({"orijinal_kaynak": "eski"}))
+            o = d / "g/eski-orijinal/eski-orijinal-Q8_0.gguf"
+            o.parent.mkdir(parents=True)
+            o.write_bytes(b"x")
+            y = ortak.gguf_yollari(d / "g", "yeni", "Q8_0", d / "s")
+            self.assertEqual(y["orijinal"], o)
+            self.assertEqual(y["abl"], d / "g/yeni-abl/yeni-abl-Q8_0.gguf")
+            self.assertEqual(ortak.gguf_yollari(d / "g", "yeni", "Q8_0")["orijinal"].parent.name, "yeni-orijinal")
+
+    def test_komut_onceki(self):
+        k, _, _, ad = ortak.komutlar(str(KOK), "x-k3-dik", Path("/tmp/s"), Path("/tmp/g"), asama="model", katman=3,
+                                     yon="dik", onceki="x")
+        self.assertIn("--onceki", k[-1])
+        self.assertEqual(k[-1][k[-1].index("--onceki") + 1], "x")
+        self.assertEqual(k[-1][k[-1].index("--asama") + 1], "model")

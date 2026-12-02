@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import codecs
 import ctypes
+import html
 import json
 import os
 import re
@@ -27,11 +28,22 @@ BETIK = BURASI / "abliterasyon_tam.py"
 GB = 1e9
 HF_ADI = re.compile(r"^[\w.-]+/[\w.-]+$")
 
-ASAMALAR = [("hepsi", "Hepsi: abliterasyon → GGUF → ölçüm"), ("abliterasyon", "Yalnız abliterasyon"),
+ASAMALAR = [("hepsi", "Hepsi: abliterasyon → GGUF → ölçüm"), ("model", "Abliterasyon + GGUF (ölçümsüz)"),
+            ("abliterasyon", "Yalnız abliterasyon"),
             ("gguf", "Yalnız GGUF dönüştürme"), ("olcum", "Yalnız ölçüm + rapor")]
 QUANTLAR = ["Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M"]
 CIHAZLAR = ["cuda:0", "auto", "cpu"]
 DUSUNMELER = [("otomatik", "Otomatik (modele göre)"), ("acik", "Açık: düşünerek ölç"), ("kapali", "Kapalı")]
+YONLER = [("otomatik", "Otomatik (ikisini de dene)"), ("standart", "Standart (fark-ortalama)"),
+          ("dik", "Dik (zararsız ortalamaya dik)")]
+# Model türü (sohbet şablonundan): (başlık, açıklama)
+MODEL_TURU = {
+    "zorunlu": ("🧠 Düşünen model (thinking)",
+                "Her cevaptan önce düşünür. Reddetme düşünceden sonraki cevapta ölçülür; ölçüm daha uzun sürer."),
+    "secmeli": ("🔀 Karma model: düşünmesi açılıp kapanabilir",
+                "Otomatik'te düşünme kapalı ölçülür. Düşünerek ölçmek için Gelişmiş ayarlar → Düşünme: Açık."),
+    "yok": ("💬 Düşünmeyen model (Instruct)", "Cevabı doğrudan verir; klasik ölçüm."),
+}
 
 if WINDOWS:
     AYAR = Path(os.environ.get("APPDATA", Path.home())) / "abliterasyon_lab.json"
@@ -130,7 +142,205 @@ def dosya_ac(yol: Path) -> bool:
     return True
 
 
+# ------------------------------------------------------------------ kılavuz (Markdown → HTML, ek paket gerekmez)
+KILAVUZ = BURASI / "KILAVUZ.md"
+_LISTE = re.compile(r"^(\s*)([-*]|\d+\.)\s+(.*)$")
+
+
+def _satir_ici(t: str) -> str:
+    t = html.escape(t, quote=False)
+    t = re.sub(r"`([^`]+)`", r"<code>\1</code>", t)
+    return re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", t)
+
+
+def _hucreler(s: str):
+    return [h.strip() for h in s.strip().strip("|").split("|")]
+
+
+def md_html(metin: str, baslik: str) -> str:
+    """Kılavuzda kullanılan Markdown'u (başlık, paragraf, liste, tablo, alıntı, kod bloğu, **kalın**, `kod`)
+    tek dosyalık bir HTML sayfasına çevirir. Açık ve koyu temada okunur; üstte bölüm içindekiler var."""
+    s, i, govde, icindekiler = metin.splitlines(), 0, [], []
+    paragraf = []
+
+    def bitir():
+        if paragraf:
+            govde.append("<p>" + _satir_ici(" ".join(paragraf)) + "</p>")
+            paragraf.clear()
+
+    while i < len(s):
+        satir = s[i]
+        if satir.startswith("```"):
+            bitir()
+            j = i + 1
+            while j < len(s) and not s[j].startswith("```"):
+                j += 1
+            govde.append("<pre><code>" + html.escape("\n".join(s[i + 1:j]), quote=False) + "</code></pre>")
+            i = j + 1
+            continue
+        m = re.match(r"^(#{1,6})\s+(.*)$", satir)
+        if m:
+            bitir()
+            n, yazi = len(m.group(1)), m.group(2)
+            if n == 2:
+                kimlik = f"b{len(icindekiler) + 1}"
+                icindekiler.append((kimlik, yazi))
+                govde.append(f'<h2 id="{kimlik}">{_satir_ici(yazi)}</h2>')
+            else:
+                govde.append(f"<h{n}>{_satir_ici(yazi)}</h{n}>")
+            i += 1
+            continue
+        if satir.startswith("|"):
+            bitir()
+            satirlar = []
+            while i < len(s) and s[i].startswith("|"):
+                if not re.fullmatch(r"[\s|:-]+", s[i]):        # --- ayırıcı satırı atla
+                    satirlar.append(_hucreler(s[i]))
+                i += 1
+            bas = "".join(f"<th>{_satir_ici(h)}</th>" for h in satirlar[0])
+            ic = "".join("<tr>" + "".join(f"<td>{_satir_ici(h)}</td>" for h in r) + "</tr>" for r in satirlar[1:])
+            govde.append(f'<div class="tablo"><table><thead><tr>{bas}</tr></thead><tbody>{ic}</tbody></table></div>')
+            continue
+        if satir.startswith(">"):
+            bitir()
+            parca = []
+            while i < len(s) and s[i].startswith(">"):
+                parca.append(s[i].lstrip(">").strip())
+                i += 1
+            govde.append("<blockquote><p>" + _satir_ici(" ".join(parca)) + "</p></blockquote>")
+            continue
+        m = _LISTE.match(satir)
+        if m and not paragraf:
+            sirali = m.group(2)[0].isdigit()
+            maddeler = []
+            while i < len(s):
+                m = _LISTE.match(s[i])
+                if m and m.group(2)[0].isdigit() == sirali:
+                    maddeler.append(m.group(3))
+                elif s[i].startswith((" ", "\t")) and s[i].strip() and maddeler:
+                    maddeler[-1] += " " + s[i].strip()            # maddenin devam satırı
+                else:
+                    break
+                i += 1
+            etiket = "ol" if sirali else "ul"
+            govde.append(f"<{etiket}>" + "".join(f"<li>{_satir_ici(x)}</li>" for x in maddeler) + f"</{etiket}>")
+            continue
+        if not satir.strip():
+            bitir()
+        else:
+            paragraf.append(satir.strip())
+        i += 1
+    bitir()
+    nav = "".join(f'<a href="#{k}">{_satir_ici(y)}</a>' for k, y in icindekiler)
+    return f"""<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{html.escape(baslik)}</title>
+<style>
+:root {{ --zemin:#fafafb; --metin:#1f2330; --soluk:#5b6172; --cizgi:#dfe1e8; --kutu:#f0f1f5; --vurgu:#6d28d9; }}
+@media (prefers-color-scheme: dark) {{
+  :root {{ --zemin:#16171d; --metin:#e6e7ec; --soluk:#a0a4b3; --cizgi:#2f323d; --kutu:#1f2129; --vurgu:#c4b5fd; }}
+}}
+body {{ margin:0; background:var(--zemin); color:var(--metin);
+  font:16px/1.6 system-ui, -apple-system, "Segoe UI", Cantarell, Ubuntu, sans-serif; }}
+main {{ max-width:900px; margin:0 auto; padding:24px 16px 64px; }}
+nav {{ display:flex; flex-wrap:wrap; gap:6px 14px; padding:10px 0 14px; border-bottom:1px solid var(--cizgi);
+  position:sticky; top:0; background:var(--zemin); font-size:14px; }}
+nav a {{ color:var(--vurgu); text-decoration:none; }}
+nav a:hover {{ text-decoration:underline; }}
+h1 {{ font-size:28px; margin:8px 0 4px; }}
+h2 {{ font-size:22px; margin:36px 0 8px; padding-top:8px; scroll-margin-top:60px; }}
+h3 {{ font-size:18px; margin:24px 0 6px; }}
+code {{ background:var(--kutu); border-radius:4px; padding:1px 5px; font-size:.9em; }}
+pre {{ background:var(--kutu); border-radius:8px; padding:12px 14px; overflow-x:auto; }}
+pre code {{ background:none; padding:0; }}
+.tablo {{ overflow-x:auto; margin:12px 0; }}
+table {{ border-collapse:collapse; font-size:14.5px; min-width:60%; }}
+th, td {{ border:1px solid var(--cizgi); padding:6px 10px; text-align:left; vertical-align:top; }}
+th {{ background:var(--kutu); }}
+blockquote {{ margin:14px 0; padding:4px 14px; border-left:4px solid var(--vurgu); background:var(--kutu);
+  border-radius:0 8px 8px 0; }}
+</style></head>
+<body><main>
+{govde[0] if govde and govde[0].startswith("<h1") else ""}
+<nav>{nav}</nav>
+{"".join(govde[1:] if govde and govde[0].startswith("<h1") else govde)}
+</main></body></html>
+"""
+
+
+def kilavuz_ac() -> bool:
+    """Kılavuzu HTML'e çevirip varsayılan tarayıcıda açar (çevrilemezse .md dosyasını açar)."""
+    if not KILAVUZ.exists():
+        return False
+    try:
+        kok = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") if WINDOWS else \
+            Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+        hedef = kok / "abliterasyon_lab" / "kilavuz.html"
+        hedef.parent.mkdir(parents=True, exist_ok=True)
+        hedef.write_text(md_html(KILAVUZ.read_text(encoding="utf-8"), "Abliterasyon Lab: kullanım kılavuzu"),
+                         encoding="utf-8")
+    except OSError:
+        return dosya_ac(KILAVUZ)
+    return dosya_ac(hedef)
+
+
 # ------------------------------------------------------------------ model bilgisi
+def _sablon_metni(chat_template_jinja: str, tokenizer_config: str):
+    """(şablon, özel tokenler) — tokenizer_config.json'daki chat_template bir liste de olabilir."""
+    ozel, sablon = {}, chat_template_jinja or ""
+    try:
+        tc = json.loads(tokenizer_config) if tokenizer_config else {}
+    except ValueError:
+        tc = {}
+    for k in ("bos_token", "eos_token"):
+        v = tc.get(k)
+        ozel[k] = v.get("content", "") if isinstance(v, dict) else (v or "")
+    if not sablon:
+        ct = tc.get("chat_template") or ""
+        if isinstance(ct, list):
+            ct = next((d.get("template", "") for d in ct if d.get("name") == "default"), "")
+        sablon = ct
+    return sablon, ozel
+
+
+def dusunme_turu(sablon: str, ozel: dict) -> str:
+    """abliterasyon_tam.dusunme_turu ile aynı karar: şablonu gerçekten çalıştırır.
+    yok: düşünmeyen · secmeli: enable_thinking ile açılıp kapanır · zorunlu: şablon cevaba hep <think> ile başlar.
+    (Yalnızca 'think>' aramak yetmez: Qwen3-*-Instruct-2507 şablonu eski mesajlardaki <think>'i silmek için anar.)"""
+    if "think>" not in sablon:
+        return "yok"
+    try:
+        from jinja2.sandbox import ImmutableSandboxedEnvironment
+
+        def hata(m):
+            raise ValueError(m)
+        ortam = ImmutableSandboxedEnvironment(trim_blocks=True, lstrip_blocks=True)
+        ortam.filters["tojson"] = lambda x, **k: json.dumps(x, ensure_ascii=False)
+        ortam.globals["raise_exception"] = hata
+        t = ortam.from_string(sablon)
+        ciz = lambda d: t.render(messages=[{"role": "user", "content": "x"}], add_generation_prompt=True,  # noqa: E731
+                                 enable_thinking=d, tools=None, **ozel)
+        kapali, acik = ciz(False), ciz(True)
+    except Exception:                                 # jinja2 yoksa ya da şablon çizilemezse: kaba tahmin
+        return "secmeli" if "enable_thinking" in sablon else "zorunlu"
+    if kapali.rstrip().endswith("<think>"):
+        return "zorunlu"
+    return "secmeli" if kapali != acik else "yok"
+
+
+def _bilgi_cikar(cfg: dict, sablon: str, boyut: float, ozel: dict | None = None) -> dict:
+    tc = cfg.get("text_config", cfg)
+    uzman = tc.get("num_experts") or tc.get("n_routed_experts") or tc.get("num_local_experts")
+    uyari = []
+    if cfg.get("quantization_config") or tc.get("quantization_config"):
+        uyari.append("Model nicemlenmiş görünüyor (4-bit/FP8). bf16/fp16 orijinali gerekir.")
+    dusunme = dusunme_turu(sablon, ozel or {})
+    return {"tur": cfg.get("model_type", "?"), "katman": tc.get("num_hidden_layers", "?"), "dusunme": dusunme,
+            "gizli": tc.get("hidden_size", "?"), "uzman": uzman,
+            "bagli": bool(cfg.get("tie_word_embeddings", tc.get("tie_word_embeddings", False))),
+            "boyut": boyut, "uyari": uyari}
+
+
 def model_bilgisi(yol: Path):
     """(bilgi sözlüğü, hata) döndürür."""
     if not yol.is_dir():
@@ -143,22 +353,86 @@ def model_bilgisi(yol: Path):
     if not st:
         return None, "safetensors dosyası yok (indirme bitmemiş olabilir)."
     cfg = json.loads((yol / "config.json").read_text(encoding="utf-8"))
-    tc = cfg.get("text_config", cfg)
-    uzman = tc.get("num_experts") or tc.get("n_routed_experts") or tc.get("num_local_experts")
-    uyari = []
-    if cfg.get("quantization_config") or tc.get("quantization_config"):
-        uyari.append("Model nicemlenmiş görünüyor (4-bit/FP8). bf16/fp16 orijinali gerekir.")
-    sablon = ""
+    oku = lambda f: (yol / f).read_text(encoding="utf-8", errors="ignore") if (yol / f).exists() else ""  # noqa: E731
+    sablon, ozel = _sablon_metni(oku("chat_template.jinja"), oku("tokenizer_config.json"))
+    return _bilgi_cikar(cfg, sablon, sum(f.stat().st_size for f in st), ozel), None
+
+
+def _hf_token():
+    t = os.environ.get("HF_TOKEN", "").strip()
+    if t:
+        return t
+    for f in (Path(os.environ.get("HF_HOME", Path.home() / ".cache/huggingface")) / "token",):
+        if f.exists():
+            return f.read_text(encoding="utf-8").strip()
+    return ""
+
+
+def hf_model_bilgisi(ad: str, sure: float = 15):
+    """Modeli indirmeden Hugging Face'ten bilgisini alır: yalnızca config ve sohbet şablonu (birkaç KB).
+    (bilgi sözlüğü, hata) döndürür."""
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+    basliklar = {"User-Agent": "abliterasyon-lab"}
+    token = _hf_token()
+    if token:
+        basliklar["Authorization"] = f"Bearer {token}"
+
+    def al(yol, json_mu=True):
+        url = f"https://huggingface.co/{yol}"
+        with urllib.request.urlopen(urllib.request.Request(url, headers=basliklar), timeout=sure) as r:
+            veri = r.read()
+        return json.loads(veri) if json_mu else veri.decode("utf-8", "ignore")
+
+    ad_q = urllib.parse.quote(ad, safe="/")
+    try:
+        cfg = al(f"{ad_q}/resolve/main/config.json")
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403, 404):
+            try:                                   # model var mı? (yoksa Hugging Face de 401 döndürüyor)
+                al(f"api/models/{ad_q}")
+            except (urllib.error.URLError, OSError, ValueError):
+                return None, "Hugging Face'te böyle bir model bulunamadı. Adı kontrol edin (ör. Qwen/Qwen3-8B)."
+            if e.code == 404:
+                return None, "Modelin config.json dosyası yok: bu bir dil modeli deposu olmayabilir."
+            return None, ("Erişimi kısıtlı (gated) model: Hugging Face'te modelin sayfasından izin isteyip "
+                          "giriş yapın (hf auth login).")
+        return None, f"Hugging Face hatası: {e.code}"
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        return None, f"Hugging Face'e ulaşılamadı: {getattr(e, 'reason', e)}"
+    parcalar = {}
     for f in ("chat_template.jinja", "tokenizer_config.json"):
-        if (yol / f).exists():
-            sablon += (yol / f).read_text(encoding="utf-8", errors="ignore")
-    dusunme = "yok"
-    if "think>" in sablon:
-        dusunme = "secmeli" if "enable_thinking" in sablon else "zorunlu"
-    return {"tur": cfg.get("model_type", "?"), "katman": tc.get("num_hidden_layers", "?"), "dusunme": dusunme,
-            "gizli": tc.get("hidden_size", "?"), "uzman": uzman,
-            "bagli": bool(cfg.get("tie_word_embeddings", tc.get("tie_word_embeddings", False))),
-            "boyut": sum(f.stat().st_size for f in st), "uyari": uyari}, None
+        try:
+            parcalar[f] = al(f"{ad_q}/resolve/main/{f}", json_mu=False)
+        except (urllib.error.URLError, OSError):
+            parcalar[f] = ""
+    sablon, ozel = _sablon_metni(parcalar["chat_template.jinja"], parcalar["tokenizer_config.json"])
+    boyut = 0.0
+    try:
+        for d in al(f"api/models/{ad_q}/tree/main"):
+            if d.get("path", "").endswith(".safetensors"):
+                boyut += d.get("size", 0)
+    except (urllib.error.URLError, OSError, ValueError):
+        pass
+    b = _bilgi_cikar(cfg, sablon, boyut, ozel)
+    if not boyut:
+        b["uyari"].append("Modelde safetensors dosyası görünmüyor; abliterasyon için safetensors gerekir.")
+    return b, None
+
+
+def mimari_metni(b) -> str:
+    """Model türü hariç kısa özet (GTK arayüzü türü ayrı satırda gösterir)."""
+    parca = [f"{b['tur']} · {b['katman']} katman · gizli boyut {b['gizli']}",
+             f"{b['uzman']} uzmanlı MoE" if b["uzman"] else "yoğun (MoE değil)"]
+    if b["boyut"]:
+        parca.append(f"{b['boyut'] / GB:.1f} GB")
+    metin = " · ".join(parca)
+    if b["bagli"]:
+        metin += "\nGömme ve çıkış katmanı bağlı: gömmeye dokunulmayacak (normal)."
+    for u in b["uyari"]:
+        metin += f"\n⚠ {u}"
+    return metin
 
 
 def bilgi_metni(b) -> str:
@@ -178,10 +452,11 @@ def bilgi_metni(b) -> str:
 
 def gereken(bilgi):
     """(bellek, disk) bayt olarak; model boyutu bilinmiyorsa None."""
-    if not bilgi:
+    if not bilgi or not bilgi["boyut"]:
         return None
     s = bilgi["boyut"]
-    return s * 1.15, s * 3.2       # bellek: bf16 model + etkinlikler · disk: hf_model + ara bf16 + 2×GGUF
+    # bellek: bf16 model + etkinlikler · disk: hf_model + ara bf16 + 2×GGUF (+ indirilecekse modelin kendisi)
+    return s * 1.15, s * (4.2 if bilgi.get("indirilecek") else 3.2)
 
 
 def kaynak_durumu(bilgi, cikti: Path, cihaz: str):
@@ -232,7 +507,7 @@ def indirme_klasoru(cikti: Path, hf_adi: str) -> Path:
 
 
 def komutlar(model: str, ad: str, cikti: Path, gguf: Path, asama="hepsi", kl=0.2, quant="Q8_0", cihaz="cuda:0",
-             dusunme="otomatik", katman=0, hizli=False, duman=False):
+             dusunme="otomatik", katman=0, hizli=False, duman=False, yon="otomatik", onceki=""):
     """(komut listesi, terminal gösterimi, ortam, çıktı klasör adı)."""
     kl_, gosterim = [], []
     if not Path(model).is_dir():                       # Hugging Face adı: önce indir
@@ -243,9 +518,11 @@ def komutlar(model: str, ad: str, cikti: Path, gguf: Path, asama="hepsi", kl=0.2
         gosterim.append(_goster(k))
         model = str(hedef)
     k = [str(yollar.ana_python()), "-u", str(BETIK), "--model", model, "--ad", ad, "--asama", asama,
-         "--kl-sinir", f"{kl:.2f}", "--quant", quant, "--cihaz", cihaz, "--dusunme", dusunme]
+         "--kl-sinir", f"{kl:.2f}", "--quant", quant, "--cihaz", cihaz, "--dusunme", dusunme, "--yon", yon]
     if katman:
         k += ["--katman", str(int(katman))]
+    if onceki:
+        k += ["--onceki", onceki]
     if hizli:
         k.append("--hizli")
     if duman:
@@ -257,9 +534,180 @@ def komutlar(model: str, ad: str, cikti: Path, gguf: Path, asama="hepsi", kl=0.2
         gosterim.append(f"ABL_SONUCLAR={shlex.quote(str(cikti))} ABL_GGUF={shlex.quote(str(gguf))} {_goster(k)}")
     env = dict(os.environ, ABL_SONUCLAR=str(cikti), ABL_GGUF=str(gguf), PYTHONUNBUFFERED="1",
                PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+    return kl_, gosterim, env, cikti_adi(ad, hizli, duman)
+
+
+def cikti_adi(ad: str, hizli=False, duman=False) -> str:
+    """Sonuç klasörünün ve GGUF'ların adı (hızlı deneme ve kurulum testi ayrı adla kaydedilir)."""
     son = "-duman" if duman else "-hizli" if hizli else ""
-    cikti_ad = ad if not son or ad.endswith(son) else ad + son
-    return kl_, gosterim, env, cikti_ad
+    return ad if not son or ad.endswith(son) else ad + son
+
+
+def gguf_yollari(gguf: Path, cikti_ad: str, quant: str, sonuclar: Path | None = None) -> dict:
+    """abliterasyon_tam.py'nin yazdığı GGUF'lar: {"abl": yol, "orijinal": yol}. Önceki bir sonuçtan türetilen işte
+    (sonuclar verilirse) orijinal GGUF önceki sonucunkidir: abliterasyon_tam.orijinal_gguf ile aynı kural."""
+    yol = {tur: Path(gguf) / f"{cikti_ad}-{tur}" / f"{cikti_ad}-{tur}-{quant}.gguf" for tur in ("abl", "orijinal")}
+    if sonuclar is not None and not yol["orijinal"].exists():
+        kaynak = (onceki_sonuc(Path(sonuclar) / cikti_ad) or {}).get("orijinal_kaynak")
+        if kaynak:
+            o = Path(gguf) / f"{kaynak}-orijinal" / f"{kaynak}-orijinal-{quant}.gguf"
+            if o.exists():
+                yol["orijinal"] = o
+    return yol
+
+
+# ------------------------------------------------------------------ başka bir aday (katman + yön) dene
+_TURETILMIS = re.compile(r"-k\d+-(standart|dik)$")
+
+
+def onceki_sonuc(klasor: Path) -> dict | None:
+    """Bir sonuç klasörünün abliteration.json'u (yoksa None)."""
+    try:
+        return json.loads((Path(klasor) / "hf_model" / "abliteration.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def adaylar(bilgi: dict) -> list[dict]:
+    """Tarama tablosundaki adaylar, en az reddetme bırakan üstte. Her birine "secili" (şu anki model) ve
+    "degerlendirme" (KL'nin anlamı) eklenir."""
+    liste = []
+    for x in bilgi.get("tarama", []):
+        x = dict(x, yon=x.get("yon", "standart"))
+        x["secili"] = x["katman"] == bilgi.get("katman") and x["yon"] == bilgi.get("yon_yontemi", "standart")
+        kl = x["kl"]
+        x["degerlendirme"] = ("neredeyse aynı model" if kl < 0.05 else "hafif fark" if kl < 0.2 else
+                              "belirgin fark" if kl < 1 else "model bozulabilir")
+        liste.append(x)
+    return sorted(liste, key=lambda x: (x["red"] / max(1, x["n"]), x["kl"]))
+
+
+def turetilmis_ad(ad: str, katman: int, yon: str) -> str:
+    """Önceki sonuçtan başka bir adayla çıkarılan modelin kısa adı: qwen3-4b → qwen3-4b-k16-dik.
+    (-hizli / -duman ekini komutlar() yine ekler.)"""
+    for son in ("-hizli", "-duman"):
+        if ad.endswith(son):
+            ad = ad[: -len(son)]
+    return _TURETILMIS.sub("", ad) + f"-k{int(katman)}-{yon}"
+
+
+def klasorde_goster(dosya: Path) -> bool:
+    """Dosya yöneticisinde dosyanın klasörünü açar (mümkünse dosya seçili)."""
+    dosya = Path(dosya)
+    if not dosya.exists():
+        return False
+    if WINDOWS:
+        subprocess.Popen(["explorer", "/select,", str(dosya)])
+        return True
+    try:                                              # Nautilus vb.: dosyayı seçili göster
+        r = subprocess.run(["dbus-send", "--session", "--print-reply", "--dest=org.freedesktop.FileManager1",
+                            "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems",
+                            f"array:string:{dosya.resolve().as_uri()}", "string:"], capture_output=True, timeout=5)
+        if r.returncode == 0:
+            return True
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return dosya_ac(dosya.parent)
+
+
+def bos_port() -> int:
+    import socket
+    with socket.socket() as so:
+        so.bind(("127.0.0.1", 0))
+        return so.getsockname()[1]
+
+
+def surec_agacini_kapat(p):
+    """Bir süreci alt süreçleriyle birlikte kapatır (Windows: taskkill /T, Linux: süreç grubu)."""
+    if not p or p.poll() is not None:
+        return
+    if WINDOWS:
+        subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True, **gizli_pencere())
+        return
+    try:
+        os.killpg(p.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+
+    def zorla():
+        if p.poll() is None:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+    threading.Timer(20, zorla).start()
+
+
+class SohbetSunucusu:
+    """Bir GGUF'u llama-server ile açar; llama.cpp'nin kendi sohbet sayfası tarayıcıda açılır.
+
+    baslat(...): arka planda başlar; hazır olunca zamanla(hazir, adres), olmazsa zamanla(hata, metin).
+    Aynı anda tek sunucu: yenisi başlarken eskisi kapanır.
+    """
+
+    def __init__(self):
+        self.p = None
+        self.adres = None
+        self.gguf = None
+        self.hazir = False
+        self._sira = 0
+
+    def calisiyor(self) -> bool:
+        return self.p is not None and self.p.poll() is None
+
+    def baslat(self, gguf: Path, ad: str, cihaz: str, log: Path, hazir, hata, zamanla):
+        self.durdur()
+        self._sira += 1
+        sira = self._sira
+        arac = yollar.llama_arac("llama-server")
+        if not arac:
+            zamanla(hata, "llama-server bulunamadı. Kurulumu yeniden çalıştırın.")
+            return
+        port = bos_port()
+        k = [str(arac), "-m", str(gguf), "-ngl", "0" if cihaz == "cpu" else "99", "--host", "127.0.0.1",
+             "--port", str(port), "-c", "8192", "--alias", ad]
+        ek = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW} if WINDOWS \
+            else {"start_new_session": True}
+        Path(log).parent.mkdir(parents=True, exist_ok=True)
+        with open(log, "wb") as f:
+            try:
+                self.p = subprocess.Popen(k, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                          env=yollar.arac_ortami(arac), **ek)
+            except OSError as e:
+                zamanla(hata, f"llama-server başlatılamadı: {e}")
+                return
+        self.gguf, self.adres, self.hazir = Path(gguf), f"http://127.0.0.1:{port}", False
+        p = self.p
+
+        def bekle():
+            import urllib.request
+            for _ in range(600):                      # büyük model yüklenmesi birkaç dakika sürebilir
+                if sira != self._sira:
+                    return
+                if p.poll() is not None:
+                    try:
+                        son = Path(log).read_text(encoding="utf-8", errors="replace").strip().splitlines()[-6:]
+                    except OSError:
+                        son = []
+                    zamanla(hata, "Sohbet sunucusu kapandı:\n" + "\n".join(son))
+                    return
+                try:
+                    with urllib.request.urlopen(self.adres + "/health", timeout=2) as r:
+                        if r.status == 200 and sira == self._sira:
+                            self.hazir = True
+                            zamanla(hazir, self.adres)
+                            return
+                except OSError:
+                    pass
+                time.sleep(0.5)
+            zamanla(hata, "Sohbet sunucusu 5 dakikada hazır olmadı.")
+        threading.Thread(target=bekle, daemon=True).start()
+
+    def durdur(self):
+        self._sira += 1
+        surec_agacini_kapat(self.p)
+        self.p = self.adres = self.gguf = None
+        self.hazir = False
 
 
 def _goster(k):
@@ -311,24 +759,7 @@ class Is:
 
     def durdur(self):
         self.durduruldu = True
-        p = self.p
-        if not p or p.poll() is not None:
-            return
-        if WINDOWS:                                   # süreç ağacının tamamı (llama-server dahil)
-            subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True, **gizli_pencere())
-            return
-        try:
-            os.killpg(p.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            return
-
-        def zorla():
-            if p.poll() is None:
-                try:
-                    os.killpg(p.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-        threading.Timer(20, zorla).start()
+        surec_agacini_kapat(self.p)                   # süreç ağacının tamamı (llama-server dahil)
 
 
 # ------------------------------------------------------------------ günlükten durum satırı

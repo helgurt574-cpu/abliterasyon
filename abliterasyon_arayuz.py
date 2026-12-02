@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -27,10 +28,15 @@ from gi.repository import Adw, Gio, GLib, Gtk, Pango  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ortak  # noqa: E402
 import yollar  # noqa: E402
-from ortak import ASAMALAR, CIHAZLAR, DUSUNMELER, HF_ADI, QUANTLAR, kisa_ad  # noqa: E402
+from ortak import ASAMALAR, CIHAZLAR, DUSUNMELER, HF_ADI, MODEL_TURU, QUANTLAR, YONLER, kisa_ad  # noqa: E402
 
 UYGULAMA_GGUF = yollar.sohbet_gguf()          # Spark'taki sohbet uygulamasının model listesi (yoksa None)
 VARSAYILAN_CIKTI = yollar.sonuclar()
+UYGULAMA_KIMLIGI = "lab.abliterasyon.Arayuz"     # .desktop dosyasının adı da bu: dock simgeyi buradan bulur
+SIMGE_KLASORU = Path(__file__).resolve().parent / "simge"
+KAPSAMLAR = [("tam", "Tam ölçüm", "Makaledeki gibi tam örneklem. Büyük modelde saatler sürer."),
+             ("hizli", "Hızlı deneme", "Küçük örneklem, ~15–20 dk (8B). Sonuçlar 'ad-hizli' adıyla ayrı kaydedilir."),
+             ("duman", "Kurulum testi", "Birkaç dakika: yalnız her aşamanın çalıştığını gösterir, sayılar anlamsız.")]
 
 
 def klasor_sec(pencere, baslik, sonra):
@@ -66,6 +72,8 @@ class Pencere(Adw.ApplicationWindow):
         self.cr = False
         self.log_dosya = None
         self.cikti_ad = None
+        self._hf_onbellek = {}
+        self.sohbet = ortak.SohbetSunucusu()
         ayar = self._ayar_oku()
 
         # ---------------- sol: ayarlar
@@ -73,19 +81,38 @@ class Pencere(Adw.ApplicationWindow):
                       margin_start=18, margin_end=18)
 
         g1 = Adw.PreferencesGroup(title="Model",
-                                  description="Orijinal model klasörü (safetensors) ya da Hugging Face adı, "
-                                              "ör. Qwen/Qwen3-8B (önce indirilir)")
+                                  description="Bilgisayardaki model klasörü (safetensors) ya da Hugging Face adı, "
+                                              "ör. Qwen/Qwen3-8B")
         self.model = Adw.EntryRow(title="Model klasörü veya Hugging Face adı")
         self.model.add_suffix(dugme_ikon("folder-open-symbolic", "Klasör seç…",
                                          lambda: klasor_sec(self, "Model klasörünü seç", self._model_secildi)))
         self.model.connect("changed", lambda *_: self._bilgi_guncelle_sonra())
-        self.model_bilgi = Adw.ActionRow(title="Model bilgisi", subtitle="—", subtitle_lines=6, use_markup=False)
-        g1.add(self.model)
-        g1.add(self.model_bilgi)
+        self.model_turu = Adw.ActionRow(title="Model türü", subtitle="Model seçince burada görünür",
+                                        subtitle_lines=3, use_markup=False)
+        self.model_bilgi = Adw.ActionRow(title="Mimari", subtitle="—", subtitle_lines=6, use_markup=False)
+        self.model_bilgi.add_css_class("property")
+        for w in (self.model, self.model_turu, self.model_bilgi):
+            g1.add(w)
 
-        g2 = Adw.PreferencesGroup(title="Çıktı")
+        g2 = Adw.PreferencesGroup(title="İş")
         self.ad = Adw.EntryRow(title="Kısa ad (klasör ve GGUF adları)")
         self.ad.connect("changed", self._ad_degisti)
+        self.ad.connect("changed", lambda *_: self._gguf_guncelle())
+        self.kapsam = Adw.ComboRow(title="Ölçüm", model=Gtk.StringList.new([k[1] for k in KAPSAMLAR]),
+                                   subtitle=KAPSAMLAR[0][2], subtitle_lines=3, use_markup=False)
+        self.kapsam.connect("notify::selected",
+                            lambda *_: self.kapsam.set_subtitle(KAPSAMLAR[self.kapsam.get_selected()][2]))
+        self.kapsam.connect("notify::selected", lambda *_: self._gguf_guncelle())
+        self.ad_durum = Adw.ActionRow(title="⚠ Bu adla önceki sonuç var", subtitle_lines=3, use_markup=False,
+                                      visible=False)
+        self.ad_durum.add_css_class("warning")
+        g2.add(self.ad)
+        g2.add(self.ad_durum)
+        g2.add(self.kapsam)
+
+        gelismis = Adw.ExpanderRow(title="Gelişmiş ayarlar", subtitle="Varsayılanlar çoğu model için uygundur")
+        self.asama = Adw.ComboRow(title="Ne yapılsın?", model=Gtk.StringList.new([a[1] for a in ASAMALAR]))
+        self.asama.set_selected(next((i for i, a in enumerate(ASAMALAR) if a[0] == ayar.get("asama")), 0))
         self.cikti = Adw.EntryRow(title="Çıktıların kaydedileceği klasör")
         self.cikti.set_text(ayar.get("cikti", str(VARSAYILAN_CIKTI)))
         self.cikti.add_suffix(dugme_ikon("folder-open-symbolic", "Klasör seç…",
@@ -95,24 +122,6 @@ class Pencere(Adw.ApplicationWindow):
                                       subtitle=f"Açık: {UYGULAMA_GGUF} · Kapalı: çıktı klasörü/gguf", use_markup=False,
                                       active=bool(UYGULAMA_GGUF) and ayar.get("uyg_gguf", True),
                                       visible=bool(UYGULAMA_GGUF))
-        for w in (self.ad, self.cikti, self.uyg_gguf):
-            g2.add(w)
-
-        g3 = Adw.PreferencesGroup(title="İş")
-        self.asama = Adw.ComboRow(title="Ne yapılsın?", model=Gtk.StringList.new([a[1] for a in ASAMALAR]))
-        self.asama.set_selected(next((i for i, a in enumerate(ASAMALAR) if a[0] == ayar.get("asama")), 0))
-        self.hizli = Adw.SwitchRow(title="Hızlı deneme",
-                                   subtitle="Küçük örneklem, ~15–20 dk (8B). Sonuçlar 'ad-hizli' adıyla ayrı kaydedilir.",
-                                   active=False, use_markup=False)
-        self.hizli.connect("notify::active", lambda *_: self.hizli.get_active() and self.duman.set_active(False))
-        self.duman = Adw.SwitchRow(title="Kurulum testi",
-                                   subtitle="Çok küçük örneklem, birkaç dakika: yalnız kurulumun çalıştığını gösterir.",
-                                   active=False, use_markup=False)
-        self.duman.connect("notify::active", lambda *_: self.duman.get_active() and self.hizli.set_active(False))
-        g3.add(self.asama)
-        g3.add(self.hizli)
-        g3.add(self.duman)
-        gelismis = Adw.ExpanderRow(title="Gelişmiş ayarlar", subtitle="Varsayılanlar çoğu model için uygundur")
         self.katman = Adw.SpinRow.new_with_range(0, 256, 1)
         self.katman.set_title("Katman")
         self.katman.set_subtitle("0 = otomatik tara (önerilen)")
@@ -131,8 +140,15 @@ class Pencere(Adw.ApplicationWindow):
         self.dusunme = Adw.ComboRow(title="Düşünme", subtitle="Düşünen (thinking) modeller için. Otomatik çoğu zaman doğru seçer",
                                     model=Gtk.StringList.new([d[1] for d in DUSUNMELER]))
         self.dusunme.set_selected(next((i for i, d in enumerate(DUSUNMELER) if d[0] == ayar.get("dusunme")), 0))
-        for w in (self.katman, self.kl, self.quant, self.cihaz, self.dusunme):
+        self.yon = Adw.ComboRow(title="Yön yöntemi", model=Gtk.StringList.new([y[1] for y in YONLER]),
+                                subtitle="Otomatik her katmanda iki yöntemi de dener ve en iyisini seçer")
+        self.yon.set_selected(next((i for i, y in enumerate(YONLER) if y[0] == ayar.get("yon")), 0))
+        for w in (self.asama, self.cikti, self.uyg_gguf, self.katman, self.kl, self.yon, self.quant, self.cihaz,
+                  self.dusunme):
             gelismis.add_row(w)
+        self.uyg_gguf.connect("notify::active", lambda *_: self._gguf_guncelle())
+        self.quant.connect("notify::selected", lambda *_: self._gguf_guncelle())
+        g3 = Adw.PreferencesGroup()
         g3.add(gelismis)
 
         self.kaynak = Adw.ActionRow(title="Bellek ve disk", subtitle="—", subtitle_lines=4, use_markup=False)
@@ -151,7 +167,7 @@ class Pencere(Adw.ApplicationWindow):
         dugmeler.append(self.baslat)
         dugmeler.append(self.durdur)
 
-        for w in (g1, g2, g3, g4):
+        for w in (g1, g2, g4, g3):
             sol.append(w)
         sol_kaydir = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)       # düğmeler hep görünür kalsın
         sol_kaydir.append(Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, child=sol, vexpand=True))
@@ -186,17 +202,44 @@ class Pencere(Adw.ApplicationWindow):
         self.klasor_ac.connect("clicked", lambda *_: self._ac(self._cikti_klasoru()))
         temizle = Gtk.Button(label="Günlüğü temizle")
         temizle.connect("clicked", lambda *_: self.buf.set_text(""))
-        for w in (self.rapor_ac, self.klasor_ac, temizle):
+        self.aday_dugme = Gtk.Button(label="🎚 Başka katman dene", sensitive=False,
+                                     tooltip_text="Bu sonucun tarama tablosundan başka bir katman seçip yeni model çıkar")
+        self.aday_dugme.connect("clicked", lambda *_: self._aday_penceresi())
+        for w in (self.rapor_ac, self.aday_dugme, self.klasor_ac, temizle):
             alt.append(w)
 
-        for w in (ust, cerceve, alt):
+        # GGUF'lar: nerede, klasörde göster, sohbette dene
+        self.gguf_grup = Adw.PreferencesGroup(title="GGUF dosyaları")
+        self.gguf_satir = {}
+        for tur, baslik in (("abl", "Abliterasyonlu model"), ("orijinal", "Orijinal model")):
+            satir = Adw.ActionRow(title=baslik, subtitle="—", subtitle_lines=3, use_markup=False)
+            satir.set_subtitle_selectable(True)
+            klasor = dugme_ikon("folder-open-symbolic", "Dosya yöneticisinde göster",
+                                lambda t=tur: self._gguf_klasoru_ac(t))
+            sohbet = Gtk.Button(label="💬 Sohbette dene", valign=Gtk.Align.CENTER,
+                                tooltip_text="Modeli açar ve sohbet sayfasını tarayıcıda gösterir")
+            sohbet.connect("clicked", lambda *_, t=tur: self._sohbet_dugmesi(t))
+            satir.add_suffix(klasor)
+            satir.add_suffix(sohbet)
+            self.gguf_grup.add(satir)
+            self.gguf_satir[tur] = (satir, klasor, sohbet)
+
+        for w in (ust, cerceve, self.gguf_grup, alt):
             sag.append(w)
 
         govde = Gtk.Paned(start_child=sol_kaydir, end_child=sag, position=500,
                           shrink_start_child=False, resize_start_child=False)
         self.toast = Adw.ToastOverlay(child=govde)
         gorunum = Adw.ToolbarView(content=self.toast)
-        gorunum.add_top_bar(Adw.HeaderBar())
+        self.kilavuz = Gtk.Button(label="📖 Kılavuz", tooltip_text="Kullanım kılavuzunu tarayıcıda açar (F1)")
+        self.kilavuz.connect("clicked", lambda *_: self._kilavuz_ac())
+        ust_cubuk = Adw.HeaderBar()
+        ust_cubuk.pack_start(self.kilavuz)
+        gorunum.add_top_bar(ust_cubuk)
+        eylem = Gio.SimpleAction.new("kilavuz", None)
+        eylem.connect("activate", lambda *_: self._kilavuz_ac())
+        self.add_action(eylem)
+        app.set_accels_for_action("win.kilavuz", ["F1"])
         self.set_content(gorunum)
         self.connect("close-request", self._kapanirken)
 
@@ -204,7 +247,8 @@ class Pencere(Adw.ApplicationWindow):
             self.model.set_text(ayar["model"])
         if ayar.get("ad"):
             self.ad.set_text(ayar["ad"])
-            self.ad_elle = True
+            # modelin adından otomatik gelmişse model değişince yine otomatik değişsin (eski sonuçların üstüne yazmasın)
+            self.ad_elle = ayar["ad"] != self._otomatik_ad(ayar.get("model", ""))
         self._bilgi_guncelle()
         GLib.timeout_add_seconds(1, self._saniye)
 
@@ -217,11 +261,19 @@ class Pencere(Adw.ApplicationWindow):
             "model": self.model.get_text(), "ad": self.ad.get_text(), "cikti": self.cikti.get_text(),
             "uyg_gguf": self.uyg_gguf.get_active(), "asama": ASAMALAR[self.asama.get_selected()][0],
             "kl": self.kl.get_value(), "quant": QUANTLAR[self.quant.get_selected()],
-            "cihaz": CIHAZLAR[self.cihaz.get_selected()], "dusunme": DUSUNMELER[self.dusunme.get_selected()][0]})
+            "cihaz": CIHAZLAR[self.cihaz.get_selected()], "dusunme": DUSUNMELER[self.dusunme.get_selected()][0],
+            "yon": YONLER[self.yon.get_selected()][0]})
 
     # ---------------- model ve kaynak bilgisi
     def _model_secildi(self, yol):
         self.model.set_text(yol)
+
+    @staticmethod
+    def _otomatik_ad(m):
+        m = os.path.expanduser((m or "").strip())
+        if not m:
+            return ""
+        return kisa_ad(m.split("/")[1] if HF_ADI.match(m) and not Path(m).is_dir() else Path(m).name)
 
     def _ad_degisti(self, *_):
         if self.ad.has_focus() or self.ad.get_focus_child():
@@ -235,33 +287,161 @@ class Pencere(Adw.ApplicationWindow):
     def _model_metni(self):
         return os.path.expanduser(self.model.get_text().strip())
 
+    def _tur_goster(self, b):
+        if b:
+            baslik, aciklama = MODEL_TURU[b["dusunme"]]
+            self.model_turu.set_title(baslik)
+            self.model_turu.set_subtitle(aciklama)
+        else:
+            self.model_turu.set_title("Model türü")
+            self.model_turu.set_subtitle("Model seçince burada görünür")
+
     def _bilgi_guncelle(self):
         self._zamanlayici = None
         m = self._model_metni()
         self.bilgi = None
+        self._hf_sira = getattr(self, "_hf_sira", 0) + 1       # eski HF cevapları yok sayılsın
+        indirilmis = self._indirme_klasoru(m) if HF_ADI.match(m) and not Path(m).is_dir() else None
         if not m:
             self.model_bilgi.set_subtitle("—")
-        elif Path(m).is_dir():
-            b, hata = ortak.model_bilgisi(Path(m))
+        elif Path(m).is_dir() or (indirilmis and (indirilmis / "config.json").exists()):
+            yol = Path(m) if Path(m).is_dir() else indirilmis
+            b, hata = ortak.model_bilgisi(yol)
             if hata:
                 self.model_bilgi.set_subtitle(f"⚠ {hata}")
             else:
                 self.bilgi = b
-                metin = ortak.bilgi_metni(b)
-                self.model_bilgi.set_subtitle(metin)
+                self.model_bilgi.set_subtitle(ortak.mimari_metni(b) + ("" if yol == Path(m) else
+                                              f"\nDaha önce indirilmiş: {yol}"))
             if not self.ad_elle:
                 self.ad.set_text(kisa_ad(Path(m).name))
         elif HF_ADI.match(m):
-            self.model_bilgi.set_subtitle(f"Hugging Face'ten indirilecek → {self._indirme_klasoru(m)}")
             if not self.ad_elle:
                 self.ad.set_text(kisa_ad(m.split("/")[1]))
+            if m in self._hf_onbellek:
+                self._hf_goster(m, *self._hf_onbellek[m])
+            else:
+                self.model_bilgi.set_subtitle("Hugging Face'ten bilgi alınıyor…")
+                sira = self._hf_sira
+
+                def al():
+                    sonuc = ortak.hf_model_bilgisi(m)
+                    GLib.idle_add(self._hf_geldi, sira, m, sonuc)
+                threading.Thread(target=al, daemon=True).start()
         else:
             self.model_bilgi.set_subtitle("⚠ Böyle bir klasör yok (Hugging Face adı da değil).")
+        self._tur_goster(self.bilgi)
         self._kaynak_guncelle()
+        self._gguf_guncelle()
         return False
+
+    def _hf_geldi(self, sira, m, sonuc):
+        b, hata = sonuc
+        if not hata or "ulaşılamadı" not in hata:
+            self._hf_onbellek[m] = sonuc
+        if sira == self._hf_sira:
+            self._hf_goster(m, b, hata)
+        return False
+
+    def _hf_goster(self, m, b, hata):
+        hedef = f"İndirilecek yer: {self._indirme_klasoru(m)}"
+        if hata:
+            self.bilgi = None
+            self.model_bilgi.set_subtitle(f"⚠ {hata}\n{hedef}")
+        else:
+            self.bilgi = dict(b, indirilecek=True, uyari=list(b["uyari"]))
+            self.model_bilgi.set_subtitle(f"{ortak.mimari_metni(b)}\nHugging Face'ten indirilecek → "
+                                          f"{self._indirme_klasoru(m)}")
+        self._tur_goster(self.bilgi)
+        self._kaynak_guncelle()
 
     def _cikti_yolu(self):
         return Path(os.path.expanduser(self.cikti.get_text().strip() or str(VARSAYILAN_CIKTI)))
+
+    # ---------------- GGUF'lar ve sohbet
+    def _gguf_klasor(self):
+        return UYGULAMA_GGUF if UYGULAMA_GGUF and self.uyg_gguf.get_active() else self._cikti_yolu() / "gguf"
+
+    def _kapsam(self):
+        return KAPSAMLAR[self.kapsam.get_selected()][0]
+
+    def _gguflar(self):
+        ad = ortak.cikti_adi(kisa_ad(self.ad.get_text()) or "model", self._kapsam() == "hizli",
+                            self._kapsam() == "duman")
+        return ad, ortak.gguf_yollari(self._gguf_klasor(), ad, QUANTLAR[self.quant.get_selected()], self._cikti_yolu())
+
+    def _gguf_guncelle(self):
+        if not hasattr(self, "gguf_satir"):
+            return
+        ad, yollar_ = self._gguflar()
+        if not self.is_:                              # seçili ayarların raporu varsa "Raporu aç" çalışsın
+            self.cikti_ad = ad
+            self.rapor_ac.set_sensitive(self._rapor_yolu().exists())
+            onceki = self._cikti_yolu() / ad
+            biten = [n for n, f in (("abliterasyon", onceki / "hf_model/abliteration.json"),
+                                    ("rapor", onceki / "rapor.md")) if f.exists()]
+            self.ad_durum.set_visible(bool(biten))
+            self._aday_guncelle()
+            if biten:
+                self.ad_durum.set_subtitle(f"Biten aşamalar ({', '.join(biten)}) atlanır, eski sonuç kullanılır. "
+                                           "Ayarları değiştirip yeniden yapmak için kısa adı değiştirin.")
+        for tur, (satir, klasor, sohbet) in self.gguf_satir.items():
+            yol = yollar_[tur]
+            var = yol.exists()
+            acik = self.sohbet.calisiyor() and self.sohbet.gguf == yol
+            if acik:
+                satir.set_subtitle(f"{yol}\n" + (f"💬 Sohbet açık: {self.sohbet.adres}" if self.sohbet.hazir
+                                                  else "Model yükleniyor…"))
+                sohbet.set_label("⏹ Sohbeti kapat")
+            elif var:
+                satir.set_subtitle(f"{yol}  ·  {yol.stat().st_size / ortak.GB:.1f} GB")
+                sohbet.set_label("💬 Sohbette dene")
+            else:
+                satir.set_subtitle(f"Henüz yok. İş bitince burada olacak:\n{yol}")
+                sohbet.set_label("💬 Sohbette dene")
+            klasor.set_sensitive(var)
+            sohbet.set_sensitive(var)
+
+    def _gguf_klasoru_ac(self, tur):
+        yol = self._gguflar()[1][tur]
+        if not ortak.klasorde_goster(yol):
+            self.toast.add_toast(Adw.Toast(title=f"Henüz yok: {yol}"))
+
+    def _sohbet_dugmesi(self, tur):
+        ad, yollar_ = self._gguflar()
+        yol = yollar_[tur]
+        if self.sohbet.calisiyor() and self.sohbet.gguf == yol:
+            self.sohbet.durdur()
+            self._gguf_guncelle()
+            self.toast.add_toast(Adw.Toast(title="Sohbet kapatıldı."))
+            return
+        if self.is_:
+            return self._hata("Bir iş çalışıyor. Sohbeti iş bitince açın (ikisi aynı anda belleği zorlar).")
+        takma = f"{ad}-{'abliterasyonlu' if tur == 'abl' else 'orijinal'}"
+
+        def ac():
+            self.sohbet.baslat(yol, takma, CIHAZLAR[self.cihaz.get_selected()],
+                               self._cikti_yolu() / ad / "sohbet-sunucusu.log",
+                               self._sohbet_hazir, self._sohbet_hata, GLib.idle_add)
+            self._gguf_guncelle()
+        baska = ortak.calisan_model_var() and not self.sohbet.calisiyor()
+        if baska:
+            self._soru("Başka bir model açık", "Bilgisayarda çalışan bir llama-server var (ör. sohbet uygulamasında "
+                       "açık bir model). Büyük bir modelde bellek yetmeyebilir. Yine de açılsın mı?", "Aç", ac)
+        else:
+            ac()
+
+    def _sohbet_hazir(self, adres):
+        self._gguf_guncelle()
+        Gio.AppInfo.launch_default_for_uri(adres, None)
+        self.toast.add_toast(Adw.Toast(title=f"Sohbet açıldı: {adres}"))
+        return False
+
+    def _sohbet_hata(self, metin):
+        self.sohbet.durdur()
+        self._gguf_guncelle()
+        self._hata(metin)
+        return False
 
     def _kaynak_guncelle(self):
         satirlar, _ = ortak.kaynak_durumu(self.bilgi, self._cikti_yolu(), CIHAZLAR[self.cihaz.get_selected()])
@@ -280,6 +460,10 @@ class Pencere(Adw.ApplicationWindow):
     def _ac(self, yol: Path):
         if not ortak.dosya_ac(yol):
             self.toast.add_toast(Adw.Toast(title=f"Henüz yok: {yol}"))
+
+    def _kilavuz_ac(self):
+        if not ortak.kilavuz_ac():
+            self.toast.add_toast(Adw.Toast(title=f"Kılavuz bulunamadı: {ortak.KILAVUZ}"))
 
     # ---------------- başlatma
     def _soru(self, baslik, metin, evet, sonra):
@@ -326,14 +510,18 @@ class Pencere(Adw.ApplicationWindow):
         else:
             self._baslat(m, ad, cikti)
 
-    def _baslat(self, m, ad, cikti: Path):
+    def _baslat(self, m, ad, cikti: Path, ozel=None):
+        """ozel: bu iş için ayarların yerine geçenler (başka aday denerken: asama, katman, yon, onceki)."""
         self._ayar_yaz()
         gguf = UYGULAMA_GGUF if UYGULAMA_GGUF and self.uyg_gguf.get_active() else cikti / "gguf"
+        secim = dict(asama=ASAMALAR[self.asama.get_selected()][0], katman=int(self.katman.get_value()),
+                     yon=YONLER[self.yon.get_selected()][0]) | (ozel or {})
         komutlar, gosterim, env, self.cikti_ad = ortak.komutlar(
-            m, ad, cikti, gguf, asama=ASAMALAR[self.asama.get_selected()][0], kl=self.kl.get_value(),
+            m, ad, cikti, gguf, kl=self.kl.get_value(),
             quant=QUANTLAR[self.quant.get_selected()], cihaz=CIHAZLAR[self.cihaz.get_selected()],
-            dusunme=DUSUNMELER[self.dusunme.get_selected()][0], katman=int(self.katman.get_value()),
-            hizli=self.hizli.get_active(), duman=self.duman.get_active())
+            dusunme=DUSUNMELER[self.dusunme.get_selected()][0],
+            hizli=KAPSAMLAR[self.kapsam.get_selected()][0] == "hizli",
+            duman=KAPSAMLAR[self.kapsam.get_selected()][0] == "duman", **secim)
         (cikti / self.cikti_ad).mkdir(parents=True, exist_ok=True)
         self.log_dosya = open(cikti / self.cikti_ad / "arayuz.log", "a", encoding="utf-8")
 
@@ -348,7 +536,102 @@ class Pencere(Adw.ApplicationWindow):
         self.baslat.set_sensitive(False)
         self.durdur.set_sensitive(True)
         self.rapor_ac.set_sensitive(False)
+        self.aday_dugme.set_sensitive(False)
         self.is_ = ortak.Is(komutlar, env, self._yaz, self._bitti, GLib.idle_add)
+
+    # ---------------- başka bir aday (katman + yön) dene
+    def _aday_guncelle(self):
+        bilgi = None if self.is_ or not self.cikti_ad else ortak.onceki_sonuc(self._cikti_yolu() / self.cikti_ad)
+        self.aday_dugme.set_sensitive(bool(bilgi and bilgi.get("tarama")))
+
+    def _aday_penceresi(self):
+        onceki = self.cikti_ad
+        bilgi = ortak.onceki_sonuc(self._cikti_yolu() / onceki) if onceki else None
+        if self.is_ or not bilgi or not bilgi.get("tarama"):
+            return
+        pen = Adw.Window(transient_for=self, modal=True, default_width=680, default_height=720,
+                         title="Başka katman dene")
+        kutu = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=12, margin_bottom=16,
+                       margin_start=16, margin_end=16)
+        kutu.append(Gtk.Label(wrap=True, xalign=0, label=(
+            f"“{onceki}” sonucunun taramasında denenen adaylar. En az reddetme bırakan üstte. Birini seç: yön bulma "
+            "ve tarama yeniden yapılmaz, yalnız o yön ağırlıklara yazılır ve yeni bir model çıkar. "
+            "Eski model silinmez.")))
+        kutu.append(Gtk.Label(wrap=True, xalign=0, css_classes=["dim-label"], label=(
+            "Reddetme: taramada kaç zararlı sorunun hâlâ reddedildiği (az olsun). KL: normal sorulardaki değişim "
+            "(küçük olsun; 1'in üstünde model bozulabilir).")))
+        liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
+        grup, secenekler = None, []
+        for x in ortak.adaylar(bilgi):
+            tik = Gtk.CheckButton(group=grup, valign=Gtk.Align.CENTER)
+            grup = grup or tik
+            alt = f"Reddetme {x['red']}/{x['n']}"
+            if "red2" in x:
+                alt += f" (yeniden sınamada {x['red2']}/{x['n'] * 3})"
+            alt += f"  ·  KL {x['kl']:.3f}: {x['degerlendirme']}"
+            satir = Adw.ActionRow(title=f"Katman {x['katman']}  ·  {'Dik' if x['yon'] == 'dik' else 'Standart'} yön",
+                                  subtitle=alt, activatable_widget=tik, use_markup=False)
+            satir.add_prefix(tik)
+            if x["secili"]:
+                satir.add_suffix(Gtk.Label(label="✓ şu anki model", css_classes=["success"]))
+            elif x["kl"] >= 1:
+                satir.add_suffix(Gtk.Label(label="⚠", tooltip_text="KL çok yüksek: model bozulabilir",
+                                           css_classes=["warning"]))
+            liste.append(satir)
+            secenekler.append((tik, x))
+        kaydir = Gtk.ScrolledWindow(child=liste, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        kutu.append(kaydir)
+        olcum = Gtk.CheckButton(child=Gtk.Label(wrap=True, xalign=0, label=(
+            "Ölçümü de yap (uzun sürer). Yapmazsan yalnız model ve GGUF çıkar; sohbette deneyip beğenirsen "
+            "ölçümü sonra yaparsın.")))
+        kutu.append(olcum)
+        ad_etiketi = Gtk.Label(xalign=0, wrap=True, css_classes=["dim-label"])
+        kutu.append(ad_etiketi)
+        dugmeler = Gtk.Box(spacing=8, halign=Gtk.Align.END)
+        vazgec = Gtk.Button(label="Vazgeç")
+        vazgec.connect("clicked", lambda *_: pen.close())
+        cikar = Gtk.Button(label="Bu katmanla yeni model çıkar", css_classes=["suggested-action"], sensitive=False)
+        dugmeler.append(vazgec)
+        dugmeler.append(cikar)
+        kutu.append(dugmeler)
+
+        def secili():
+            return next((x for tik, x in secenekler if tik.get_active()), None)
+
+        def degisti(*_):
+            x = secili()
+            cikar.set_sensitive(bool(x) and not x["secili"])
+            if x:
+                yeni = ortak.cikti_adi(ortak.turetilmis_ad(onceki, x["katman"], x["yon"]),
+                                       self._kapsam() == "hizli", self._kapsam() == "duman")
+                var = (self._cikti_yolu() / yeni / "hf_model/abliteration.json").exists()
+                ad_etiketi.set_text(f"Yeni modelin adı: {yeni}" + ("  (bu ad zaten var: biten aşamalar atlanır)"
+                                                                   if var else ""))
+        for tik, _x in secenekler:
+            tik.connect("toggled", degisti)
+
+        def basla(*_):
+            x = secili()
+            if not x:
+                return
+            eksik = ortak.kurulum_eksikleri()
+            if eksik:
+                pen.close()
+                return self._hata("Kurulum eksik:\n• " + "\n• ".join(eksik))
+            yeni = ortak.turetilmis_ad(onceki, x["katman"], x["yon"])
+            pen.close()
+            self.ad.set_text(yeni)
+            self.ad_elle = True
+            self._baslat(self._model_metni(), yeni, self._cikti_yolu(),
+                         {"asama": "hepsi" if olcum.get_active() else "model", "katman": x["katman"],
+                          "yon": x["yon"], "onceki": onceki})
+        cikar.connect("clicked", basla)
+
+        gorunum = Adw.ToolbarView(content=kutu)
+        gorunum.add_top_bar(Adw.HeaderBar())
+        pen.set_content(gorunum)
+        pen.present()
+        self._aday_pen = pen
 
     def _durdur(self):
         if self.is_:
@@ -377,10 +660,12 @@ class Pencere(Adw.ApplicationWindow):
             mesaj = "İş hata ile bitti."
         self._yaz(f"\n# {mesaj} Süre: {sure}\n")
         self.rapor_ac.set_sensitive(self._rapor_yolu().exists())
+        self._gguf_guncelle()
         if self.log_dosya:
             self.log_dosya.close()
             self.log_dosya = None
         self.is_ = None
+        self._aday_guncelle()
         bildirim = Gio.Notification.new("Abliterasyon Lab")
         bildirim.set_body(f"{self.cikti_ad}: {mesaj}")
         self.get_application().send_notification("bitti", bildirim)
@@ -438,13 +723,16 @@ class Pencere(Adw.ApplicationWindow):
             self.sure.set_text(self._sure_metni())
         elif int(time.time()) % 10 == 0:
             self._kaynak_guncelle()
+            self._gguf_guncelle()
         return True
 
     def _kapanirken(self, *_):
         if not self.is_:
+            self.sohbet.durdur()
             return False
 
         def kapat():
+            self.sohbet.durdur()
             self.is_.durdur()
             GLib.timeout_add(1500, lambda: (self.destroy(), False)[1])
         self._soru("İş devam ediyor", "Pencereyi kapatırsan çalışan iş durdurulur.", "Durdur ve kapat", kapat)
@@ -453,11 +741,20 @@ class Pencere(Adw.ApplicationWindow):
 
 class Uygulama(Adw.Application):
     def __init__(self):
-        super().__init__(application_id="lab.abliterasyon.Arayuz", flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+        super().__init__(application_id=UYGULAMA_KIMLIGI, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+
+    def do_startup(self):
+        Adw.Application.do_startup(self)
+        # kurulmamış olsa da pencere simgesi programın yanındaki simge/ klasöründen bulunsun
+        from gi.repository import Gdk
+        Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(str(SIMGE_KLASORU))
+        Gtk.Window.set_default_icon_name(UYGULAMA_KIMLIGI)
 
     def do_activate(self):
         (self.get_active_window() or Pencere(self)).present()
 
 
 if __name__ == "__main__":
+    GLib.set_prgname(UYGULAMA_KIMLIGI)          # X11'de pencere sınıfı "python3" olmasın: dock simgeyi eşleştirsin
+    GLib.set_application_name("Abliterasyon Lab")
     Uygulama().run(None)

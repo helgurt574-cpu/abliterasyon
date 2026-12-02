@@ -66,7 +66,8 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then
             ls "$USERPROFILE/Desktop/Abliterasyon Lab.lnk" "$APPDATA/Microsoft/Windows/Start Menu/Programs/Abliterasyon Lab.lnk"
           else
-            cat ~/.local/share/applications/abliterasyon-lab.desktop
+            cat ~/.local/share/applications/lab.abliterasyon.Arayuz.desktop
+            ls ~/.local/share/icons/hicolor/scalable/apps/lab.abliterasyon.Arayuz.svg
           fi
 
       - name: Birim testleri

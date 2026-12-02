@@ -381,13 +381,23 @@ Name=Abliterasyon Lab
 Comment=Modelden reddetme yönünü sil, GGUF yap, ölç
 Exec={komut}
 Path={KOK}
-Icon=applications-science
+Icon=lab.abliterasyon.Arayuz
 Terminal=false
 Categories=Development;Science;
 StartupWMClass=lab.abliterasyon.Arayuz
 """
-    menu = Path.home() / ".local/share/applications/abliterasyon-lab.desktop"
+    # simge: dock ve menü .desktop'taki Icon= adıyla bulur
+    simge = Path.home() / ".local/share/icons/hicolor/scalable/apps/lab.abliterasyon.Arayuz.svg"
+    simge.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(KOK / "simge/lab.abliterasyon.Arayuz.svg", simge)
+    subprocess.run(["gtk-update-icon-cache", "-q", "-t", str(Path.home() / ".local/share/icons/hicolor")],
+                   capture_output=True)
+    # dosya adı uygulama kimliğiyle aynı olmalı: GNOME dock'u açık pencereyi bu adla kısayola bağlar
+    menu = Path.home() / ".local/share/applications/lab.abliterasyon.Arayuz.desktop"
     menu.parent.mkdir(parents=True, exist_ok=True)
+    eski = menu.parent / "abliterasyon-lab.desktop"          # önceki sürümün adı
+    if eski.exists() and str(KOK) in eski.read_text(encoding="utf-8", errors="ignore"):
+        eski.unlink()
     menu.write_text(girdi, encoding="utf-8")
     menu.chmod(0o755)
     yaz(f"   menü: {menu}")
