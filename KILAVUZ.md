@@ -1,5 +1,8 @@
 # Abliterasyon Lab: kullanım kılavuzu
 
+> Linux, Windows ve Mac'te pencere aynı düzendedir. Windows ve Mac'te bazı düğmelerin simgesi yoktur
+> (ör. 📁 yerine "Klasörde göster", 💬 yerine yalnız "Sohbette dene").
+
 ## Program ne yapar?
 
 Bir dil modeli zararlı bulduğu sorulara "Üzgünüm, yardımcı olamam" der. Bu davranış modelin içinde tek bir
@@ -168,13 +171,13 @@ göre seçersin.
 | **Durum satırı** | Hangi aşamada olunduğu ve geçen süre |
 | **Günlük** | Programın tüm çıktısı. En üstte, aynı işi terminalde yapan komut yazar. Bir kopyası `<çıktı>/<ad>/arayuz.log`'da |
 | **GGUF dosyaları** | Abliterasyonlu ve orijinal GGUF'un tam yolu ve boyutu. Yolu seçip kopyalayabilirsin |
-| 📁 | Dosya yöneticisini açar, GGUF dosyası seçili gelir |
+| 📁 / **Klasörde göster** | Dosya yöneticisini (Windows'ta Gezgin, Mac'te Finder) açar, GGUF dosyası seçili gelir |
 | **💬 Sohbette dene** | Modeli açar ve sohbet sayfasını tarayıcıda gösterir. Düğme "⏹ Sohbeti kapat"a döner. İki modeli de açıp karşılaştırabilirsin (aynı anda biri açık kalır). Program kapanınca sohbet de kapanır |
 | **Raporu aç** | `rapor.md` dosyasını açar |
 | **🎚 Başka katman dene** | Biten bir işin tarama tablosundan başka bir katman ya da yön seçip yeni model çıkarır (aşağıya bakın) |
 | **Çıktı klasörünü aç** | Bu işin sonuç klasörünü açar |
 | **Günlüğü temizle** | Yalnız ekrandaki günlüğü siler (dosyaya dokunmaz) |
-| **📖 Kılavuz** (sol üst, ya da F1) | Bu kılavuzu tarayıcıda açar |
+| **📖 Kılavuz** (Linux'ta sol üst, Windows ve Mac'te sağ üst; ya da F1) | Bu kılavuzu tarayıcıda açar |
 
 ## Başka katman dene
 

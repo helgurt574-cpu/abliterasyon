@@ -98,7 +98,7 @@ Birkaç dakikada her aşamanın çalıştığını görürsünüz (bu testin say
 **Durdur** her şeyi kapatır. Aynı ayarlarla tekrar Başlat'a basınca biten aşamalar atlanır.
 
 Her ayarın ne işe yaradığı, raporun nasıl okunacağı ve sorunlar: **[KILAVUZ.md](KILAVUZ.md)**
-(GTK arayüzünde **📖 Kılavuz** düğmesi ya da F1).
+(programda **Kılavuz** düğmesi ya da F1).
 
 ### Ne kadar bellek gerekir?
 

@@ -466,24 +466,12 @@ def kisayol_mac():
 
 
 def _icns(hedef: Path) -> bool:
-    """SVG simgeden .icns yapar (macOS'un kendi araçlarıyla: qlmanage, sips, iconutil). Olmazsa simgesiz kalır."""
-    svg = KOK / "simge/lab.abliterasyon.Arayuz.svg"
-    if not all(shutil.which(x) for x in ("qlmanage", "sips", "iconutil")):
+    """Uygulamanın simgesi: depodaki hazır .icns kopyalanır."""
+    kaynak = KOK / "simge/lab.abliterasyon.Arayuz.icns"
+    if not kaynak.exists():
         return False
-    with tempfile.TemporaryDirectory() as g:
-        g = Path(g)
-        subprocess.run(["qlmanage", "-t", "-s", "1024", "-o", str(g), str(svg)], capture_output=True)
-        png = g / (svg.name + ".png")
-        if not png.exists():
-            return False
-        seti = g / "simge.iconset"
-        seti.mkdir()
-        for b in (16, 32, 128, 256, 512):
-            for kat, ek in ((1, ""), (2, "@2x")):
-                subprocess.run(["sips", "-z", str(b * kat), str(b * kat), str(png), "--out",
-                                str(seti / f"icon_{b}x{b}{ek}.png")], capture_output=True)
-        r = subprocess.run(["iconutil", "-c", "icns", str(seti), "-o", str(hedef / "simge.icns")], capture_output=True)
-        return r.returncode == 0
+    shutil.copyfile(kaynak, hedef / "simge.icns")
+    return True
 
 
 def kisayol_windows():
@@ -494,6 +482,7 @@ def kisayol_windows():
           "(Join-Path ([Environment]::GetFolderPath('Programs')) '')) ) { "
           "$k = $s.CreateShortcut((Join-Path $d 'Abliterasyon Lab.lnk')); "
           f"$k.TargetPath = '{pyw}'; $k.Arguments = '\"{betik}\"'; $k.WorkingDirectory = '{KOK}'; "
+          f"$k.IconLocation = '{KOK / 'simge' / 'lab.abliterasyon.Arayuz.ico'},0'; "
           "$k.Description = 'Abliterasyon Lab'; $k.Save(); Write-Output $k.FullName }")
     r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
                        capture_output=True, text=True)
