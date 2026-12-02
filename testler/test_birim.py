@@ -216,6 +216,25 @@ Pages purgeable:                           1000.
 """
         self.assertEqual(ortak.vm_stat_bos(cikti), (10000 + 20000 + 3000 + 1000) * 16384)
         self.assertEqual(ortak.vm_stat_bos("bozuk"), 0.0)
+        # gerçek macOS çıktısı: önbellekteki dosyalar kullanılabilir sayılır (Etkinlik Monitörü gibi)
+        gercek = """Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                                9000.
+Pages active:                            300000.
+Pages inactive:                          290000.
+Pages speculative:                         2000.
+Pages throttled:                              0.
+Pages wired down:                        150000.
+Pages purgeable:                          10000.
+"Translation faults":                  12345678.
+File-backed pages:                       400000.
+Anonymous pages:                         190000.
+Pages stored in compressor:               80000.
+Pages occupied by compressor:             30000.
+"""
+        toplam = 16 * 1024 ** 3
+        beklenen = toplam - (190000 - 10000 + 150000 + 30000) * 16384
+        self.assertEqual(ortak.vm_stat_bos(gercek, toplam), beklenen)
+        self.assertGreater(ortak.vm_stat_bos(gercek, toplam), ortak.vm_stat_bos(gercek))
 
     def test_mac_llama_secimi(self):
         sys.path.insert(0, str(KOK / "kurulum"))

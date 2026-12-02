@@ -103,7 +103,8 @@ def bos_bellek() -> float:
         return float(d.ullAvailPhys)
     if MAC:
         try:
-            return vm_stat_bos(subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=10).stdout)
+            return vm_stat_bos(subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=10).stdout,
+                               mac_toplam_bellek())
         except (OSError, subprocess.SubprocessError):
             return 0.0
     try:
@@ -127,13 +128,21 @@ def mac_toplam_bellek() -> float:
 MAC_GPU_ORANI = 0.70        # Apple Silicon: GPU (MPS) ortak belleğin en fazla ~%70-75'ini kullanabiliyor
 
 
-def vm_stat_bos(cikti: str) -> float:
-    """macOS vm_stat çıktısından kullanılabilir bellek: boş + atıl + önbellek sayfaları (Etkinlik Monitörü'ne yakın)."""
+def vm_stat_bos(cikti: str, toplam: float = 0.0) -> float:
+    """macOS vm_stat çıktısından kullanılabilir bellek. Toplam bellek biliniyorsa Etkinlik Monitörü gibi hesaplanır:
+    toplam − (uygulama belleği + kablolu + sıkıştırılmış). Önbellekteki dosyalar (kapatılan uygulamalardan kalanlar
+    dahil) macOS gerekince hemen boşalttığı için kullanılabilir sayılır."""
     m = re.search(r"page size of (\d+)", cikti)
     if not m:
         return 0.0
-    say = {x.group(1): int(x.group(2)) for x in re.finditer(r"Pages ([a-z][a-z ]*?):\s+(\d+)", cikti)}
-    return float(sum(say.get(k, 0) for k in ("free", "inactive", "speculative", "purgeable")) * int(m.group(1)))
+    sayfa = int(m.group(1))
+    say = {x.group(1).strip().lower(): int(x.group(2))
+           for x in re.finditer(r"^([A-Za-z][A-Za-z \-]*?):\s+(\d+)\.?\s*$", cikti, re.M)}
+    if toplam and "anonymous pages" in say:
+        dolu = (say["anonymous pages"] - say.get("pages purgeable", 0) + say.get("pages wired down", 0)
+                + say.get("pages occupied by compressor", 0)) * sayfa
+        return float(max(0.0, toplam - dolu))
+    return float(sum(say.get(f"pages {k}", 0) for k in ("free", "inactive", "speculative", "purgeable")) * sayfa)
 
 
 def bos_disk(yol: Path) -> float:
