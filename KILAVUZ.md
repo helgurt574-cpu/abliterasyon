@@ -250,6 +250,12 @@ düşünme bütçesi doldu mu, ortalama kaç token düşündü.
   gguf/<ad>-abl/  ve  gguf/<ad>-orijinal/     GGUF'lar (anahtar kapalıysa; açıksa sohbet uygulamasının klasöründe)
 ```
 
+## Güncelleme
+
+Program klasöründeki **Guncelle.command** (Mac) ya da **Guncelle.bat** (Windows) programı GitHub'daki en yeni
+sürüme getirir. Kurulum ve sonuçlar (indirilen modeller, raporlar, GGUF'lar) silinmez. Program açıksa sonra kapatıp
+yeniden açın.
+
 ## Sorunlar
 
 | Sorun | Ne yapmalı |

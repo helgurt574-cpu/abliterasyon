@@ -264,3 +264,26 @@ class MacBellekTesti(unittest.TestCase):
             self.assertTrue(any("sığmaz" in u for u in uyarilar), uyarilar)
         finally:
             ortak.MAC, ortak.mac_toplam_bellek, ortak.bos_bellek, ortak.calisan_model_var = eski
+
+
+class GuncelleTesti(unittest.TestCase):
+    def test_kopyala_kurulumu_ve_sonuclari_korur(self):
+        sys.path.insert(0, str(KOK / "kurulum"))
+        import guncelle
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            yeni, kok = d / "abliterasyon-main", d / "kurulu"
+            for yol, icerik in (("ortak.py", "yeni"), ("kurulum/kur.py", "yeni kur"), ("README.md", "ayni"),
+                                ("sonuclar/x.txt", "ZIP'teki"), (".venv/y.txt", "ZIP'teki")):
+                (yeni / yol).parent.mkdir(parents=True, exist_ok=True)
+                (yeni / yol).write_text(icerik)
+            for yol, icerik in (("ortak.py", "eski"), ("README.md", "ayni"), ("sonuclar/x.txt", "benim sonucum"),
+                                (".venv/y.txt", "kurulu")):
+                (kok / yol).parent.mkdir(parents=True, exist_ok=True)
+                (kok / yol).write_text(icerik)
+            self.assertEqual(guncelle.kopyala(yeni, kok), 2)                   # ortak.py + kurulum/kur.py
+            self.assertEqual((kok / "ortak.py").read_text(), "yeni")
+            self.assertEqual((kok / "kurulum/kur.py").read_text(), "yeni kur")
+            self.assertEqual((kok / "sonuclar/x.txt").read_text(), "benim sonucum")
+            self.assertEqual((kok / ".venv/y.txt").read_text(), "kurulu")
+            self.assertEqual(guncelle.kopyala(yeni, kok), 0)

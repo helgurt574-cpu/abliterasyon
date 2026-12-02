@@ -53,6 +53,13 @@ Eksik sistem paketi varsa (python3-venv, python3-tk) söyler ve `sudo` ile kurma
 Kurulum sonunda menüye ve masaüstüne **Abliterasyon Lab** kısayolu eklenir. GTK 4 ve libadwaita varsa GTK arayüzü,
 yoksa Tk arayüzü açılır; ikisi aynı işi yapar.
 
+### Güncelleme
+
+Yeni sürümü almak için program klasöründeki **`Guncelle.command`** (macOS; ilk seferde sağ tık → Aç) ya da
+**`Guncelle.bat`**'a (Windows) çift tıklayın. Linux'ta: `.venv/bin/python kurulum/guncelle.py`. Yalnız programın
+dosyaları yenilenir; kurulum (`.venv`, `llama.cpp`) ve sonuçlar (`sonuclar/`) olduğu gibi kalır. Git ile
+kurduysanız `git pull` yeterli.
+
 ### Kurulum seçenekleri
 
 Üç sistemde de aynı seçenekler geçer. Windows'ta komut satırından verilir, örneğin `Kur.bat --cpu`; Linux'ta

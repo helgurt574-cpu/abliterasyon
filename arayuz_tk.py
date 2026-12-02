@@ -71,6 +71,17 @@ def mac_uygulama_adi(ad="Abliterasyon Lab"):
         pass
 
 
+def windows_uygulama_kimligi():
+    """Windows: görev çubuğu pencereyi python.exe'nin değil programın kimliğiyle gruplasın, kendi simgesini göstersin."""
+    if not ortak.WINDOWS:
+        return
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("lab.abliterasyon.Arayuz")
+    except (AttributeError, OSError):
+        pass
+
+
 class KaydirmaliCerceve(ttk.Frame):
     """Dikey kaydırılabilen çerçeve: içerik pencereye sığmazsa (küçük ekran, açık gelişmiş ayarlar) kaydırılır."""
 
@@ -120,6 +131,7 @@ class KaydirmaliCerceve(ttk.Frame):
 class Uygulama(tk.Tk):
     def __init__(self):
         mac_uygulama_adi()
+        windows_uygulama_kimligi()
         super().__init__()
         self.title("Abliterasyon Lab")
         self.geometry("1280x860")
