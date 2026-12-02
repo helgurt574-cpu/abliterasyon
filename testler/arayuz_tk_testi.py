@@ -37,10 +37,14 @@ def yasiyor_mu(pid):
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
-    try:                                           # zombi (ebeveyni bekliyor) ölü sayılır
-        return Path(f"/proc/{pid}/status").read_text().find("State:\tZ") < 0
-    except OSError:
-        return False
+    # zombi (ebeveyni bekliyor) ölü sayılır. Linux: /proc; macOS'ta /proc yok: ps
+    if Path("/proc").is_dir():
+        try:
+            return Path(f"/proc/{pid}/status").read_text().find("State:\tZ") < 0
+        except OSError:
+            return False
+    durum = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+    return bool(durum) and not durum.startswith("Z")
 
 
 def main():
