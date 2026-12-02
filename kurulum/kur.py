@@ -429,7 +429,9 @@ def deneme(cuda):
     if not (model / "config.json").exists():
         hf = py.parent / f"hf{EXE}"
         calistir([hf, "download", TEST_MODELI, "--local-dir", model, "--exclude", "*.gguf"])
-    env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+    # deneme GGUF'ları program klasöründe kalsın (Spark'taki sohbet uygulamasının model listesine düşmesin)
+    env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", ABL_SONUCLAR=str(KOK / "sonuclar"),
+               ABL_GGUF=str(KOK / "sonuclar/gguf"))
     calistir([py, "-u", KOK / "abliterasyon_tam.py", "--model", model, "--ad", "kurulum-testi", "--duman",
               "--cihaz", "cuda:0" if cuda else "cpu"], env=env)
     rapor = KOK / "sonuclar/kurulum-testi-duman/rapor.md"
