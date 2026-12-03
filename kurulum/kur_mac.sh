@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Abliterasyon Lab: macOS kurulumu. Program klasöründe Kur.command'a çift tıklayın ya da Terminal'de:
+# Abliteration Lab: macOS kurulumu. Program klasöründe Kur.command'a çift tıklayın ya da Terminal'de:
 #
 #   bash kurulum/kur_mac.sh            (seçenekler için: bash kurulum/kur_mac.sh --help)
 #

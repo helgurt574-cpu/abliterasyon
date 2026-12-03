@@ -69,15 +69,33 @@ jobs:
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
-            ls "$USERPROFILE/Desktop/Abliterasyon Lab.lnk" "$APPDATA/Microsoft/Windows/Start Menu/Programs/Abliterasyon Lab.lnk"
+            ls "$USERPROFILE/Desktop/Abliteration Lab.lnk" "$APPDATA/Microsoft/Windows/Start Menu/Programs/Abliteration Lab.lnk"
           elif [ "$RUNNER_OS" = "macOS" ]; then
-            UYG="$HOME/Applications/Abliterasyon Lab.app"
+            UYG="$HOME/Applications/Abliteration Lab.app"
             cat "$UYG/Contents/MacOS/abliterasyon"
             plutil -lint "$UYG/Contents/Info.plist"
-            ls -la "$UYG/Contents/Resources" "$HOME/Desktop/Abliterasyon Lab.app"
+            ls -la "$UYG/Contents/Resources" "$HOME/Desktop/Abliteration Lab.app"
           else
             cat ~/.local/share/applications/lab.abliterasyon.Arayuz.desktop
             ls ~/.local/share/icons/hicolor/scalable/apps/lab.abliterasyon.Arayuz.svg
+          fi
+
+      - name: Güncellemeden sonra kısayol yenileme (eski adlı kısayol kalkmalı)
+        shell: bash
+        run: |
+          PY=.venv/bin/python; [ "$RUNNER_OS" = "Windows" ] && PY=.venv/Scripts/python.exe
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp "$USERPROFILE/Desktop/Abliteration Lab.lnk" "$USERPROFILE/Desktop/Abliterasyon Lab.lnk"
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            cp -R "$HOME/Applications/Abliteration Lab.app" "$HOME/Applications/Abliterasyon Lab.app"
+          fi
+          "$PY" kurulum/kur.py --yalniz-kisayol
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            ls "$USERPROFILE/Desktop/Abliteration Lab.lnk"; ! ls "$USERPROFILE/Desktop/Abliterasyon Lab.lnk"
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            ls "$HOME/Applications/Abliteration Lab.app"; ! ls "$HOME/Applications/Abliterasyon Lab.app"
+          else
+            grep -q "Name=Abliteration Lab" ~/.local/share/applications/lab.abliterasyon.Arayuz.desktop
           fi
 
       - name: Birim testleri

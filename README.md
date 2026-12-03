@@ -1,4 +1,6 @@
-# Abliterasyon Lab
+<p align="center"><img src="simge/lab.abliterasyon.Arayuz.png" width="128" alt="Abliteration Lab simgesi"></p>
+
+<h1 align="center">Abliteration Lab</h1>
 
 Bir dil modelinin **reddetme yönünü** bulup ağırlıklardan siler ("abliteration"). Sonra modeli GGUF'a çevirir
 ve önceki/sonraki hâlini ölçer: reddetme oranı (hakem modelle), GSM8K, MMLU. Hepsi tek bir pencereden yapılır.
@@ -16,6 +18,10 @@ sonuç Qwen3-4B-Instruct-2507'nin tam ölçümü (Spark'ta 34 dakika).
 
 ![Ana pencere](ekran/ana-pencere.png)
 
+Sağ üstteki **Tema** ile koyu görünüm:
+
+![Ana pencere, koyu tema](ekran/ana-pencere-koyu.png)
+
 **Başka katman dene.** Taranan katmanlar arasından başka birini seçip yeniden tarama yapmadan yeni model çıkarır.
 
 ![Başka katman dene](ekran/baska-katman.png)
@@ -29,7 +35,7 @@ reddetme %99'dan %17'ye indi, matematik ve genel bilgi neredeyse aynı kaldı.
 
 ![Kılavuz](ekran/kilavuz.png)
 
-Görüntüler Linux'tan. Windows ve Mac'te pencere aynı düzendedir, yalnız bazı düğmelerin simgesi yoktur.
+Görüntüler Linux'tan. Windows ve Mac'te pencere aynı düzendedir, yalnız bazı düğmelerin simgesi yoktur. Tema seçenekleri: Sistem (bilgisayarın ayarına uyar), Açık, Koyu.
 
 ## Kurulum
 
@@ -41,7 +47,7 @@ Görüntüler Linux'tan. Windows ve Mac'te pencere aynı düzendedir, yalnız ba
    **Ek bilgi → Yine de çalıştır**.
 3. Kurulum 10-20 dakika sürer. Python yoksa kendisi kurar (Python 3.12, yalnız bu kullanıcı için).
    NVIDIA GPU varsa CUDA'lı PyTorch ve CUDA'lı llama.cpp kurulur.
-4. Bitince masaüstünde **Abliterasyon Lab** kısayolu olur.
+4. Bitince masaüstünde **Abliteration Lab** kısayolu olur.
 
 ### macOS
 
@@ -51,7 +57,7 @@ Görüntüler Linux'tan. Windows ve Mac'te pencere aynı düzendedir, yalnız ba
 3. Uygun Python yoksa (macOS'un kendi Python'u eski) python.org'dan Python 3.12'yi kurmayı önerir; Mac'inizin
    şifresi istenir.
 4. Kurulum 10-20 dakika sürer. Bitince **Uygulamalar** klasörünüzde (Ana klasör → Uygulamalar) ve masaüstünde
-   **Abliterasyon Lab** olur; Launchpad ve Spotlight'ta da çıkar.
+   **Abliteration Lab** olur; Launchpad ve Spotlight'ta da çıkar.
 
 Terminal'den aynısı: `bash kurulum/kur_mac.sh`. Apple Silicon'da PyTorch Apple GPU'yu (MPS), llama.cpp Metal'i
 kullanır. Intel Mac'te CPU ile çalışır (yalnız küçük modeller). macOS'ta Tk arayüzü açılır.
@@ -59,11 +65,11 @@ kullanır. Intel Mac'te CPU ile çalışır (yalnız küçük modeller). macOS't
 ### Linux
 
 ```bash
-git clone https://github.com/helgurt574-cpu/abliterasyon.git ~/Abliterasyon
+git clone https://github.com/helgurt574-cpu/abliteration-lab.git ~/AbliterationLab
 ```
 
 ```bash
-cd ~/Abliterasyon && ./kurulum/kur_linux.sh
+cd ~/AbliterationLab && ./kurulum/kur_linux.sh
 ```
 
 Eksik sistem paketi varsa (python3-venv, python3-tk) söyler ve `sudo` ile kurmayı önerir.
@@ -72,7 +78,7 @@ Eksik sistem paketi varsa (python3-venv, python3-tk) söyler ve `sudo` ile kurma
 - **`nvcc` yoksa:** hazır Vulkan sürümü kurulur.
 - **GPU yoksa:** hazır CPU sürümü kurulur.
 
-Kurulum sonunda menüye ve masaüstüne **Abliterasyon Lab** kısayolu eklenir. GTK 4 ve libadwaita varsa GTK arayüzü,
+Kurulum sonunda menüye ve masaüstüne **Abliteration Lab** kısayolu eklenir. GTK 4 ve libadwaita varsa GTK arayüzü,
 yoksa Tk arayüzü açılır; ikisi aynı işi yapar.
 
 ### Güncelleme
@@ -111,7 +117,7 @@ sonuclar/           çıktılar (arayüzden değiştirilebilir)
 
 ## Kullanım
 
-1. **Abliterasyon Lab**'ı açın.
+1. **Abliteration Lab**'ı açın.
 2. **Model:** bilgisayardaki model klasörünü seçin (safetensors) ya da Hugging Face adını yazın, ör. `Qwen/Qwen3-8B`.
    Adı yazarsanız önce indirilir.
 3. **Başlat**'a basın. Aşamalar sırayla çalışır:

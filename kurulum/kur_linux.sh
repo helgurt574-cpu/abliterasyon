@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Abliterasyon Lab: Linux kurulumu. Program klasöründe çalıştırın:
+# Abliteration Lab: Linux kurulumu. Program klasöründe çalıştırın:
 #
 #   ./kurulum/kur_linux.sh            (seçenekler için: ./kurulum/kur_linux.sh --help)
 #

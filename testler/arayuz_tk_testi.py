@@ -159,6 +159,17 @@ def main():
     app.sohbet = gercek
     ortak.calisan_model_var = calisan
     print("✓ başka bir GGUF dosyasıyla sohbet")
+    # tema: koyu / açık / sistem; seçim kaydedilir, günlük alanı da renk değiştirir
+    for tema in ("koyu", "acik", "sistem", "koyu"):
+        app.c_tema.set(dict(ortak.TEMALAR)[tema])
+        app.c_tema.event_generate("<<ComboboxSelected>>")
+        app.update()
+        assert ortak.tema_ayari() == tema, (tema, ortak.ayar_oku())
+    assert app.t_log.cget("background") == arayuz_tk.KOYU["metin_zemin"], app.t_log.cget("background")
+    assert app.stil.lookup("TLabel", "foreground") == arayuz_tk.KOYU["yazi"]
+    app._tema_sec("acik")
+    assert app.t_log.cget("background") == arayuz_tk.ACIK["metin_zemin"]
+    print("✓ tema")
     app.v_kapsam.set("Kurulum testi")
     app.update()
     assert "sahte-duman-abl" in app.gguf_satir["abl"][1].get(), app.gguf_satir["abl"][1].get()

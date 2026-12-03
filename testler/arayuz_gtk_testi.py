@@ -122,6 +122,15 @@ def main():
     pen.sohbet = gercek
     ortak.calisan_model_var = calisan
     print("✓ başka bir GGUF dosyasıyla sohbet")
+    # tema: seçim kaydedilir ve Adwaita renk şemasına uygulanır
+    from gi.repository import Adw
+    for i, (tema, sema) in enumerate(((("sistem", Adw.ColorScheme.DEFAULT), ("acik", Adw.ColorScheme.FORCE_LIGHT),
+                                       ("koyu", Adw.ColorScheme.FORCE_DARK)))):
+        pen.tema.set_selected(i)
+        assert ortak.tema_ayari() == tema and Adw.StyleManager.get_default().get_color_scheme() == sema, tema
+    pen.tema.set_selected(0)
+    assert pen.get_title() == ortak.UYGULAMA_ADI
+    print("✓ tema")
     pen.kapsam.set_selected(2)                               # kurulum testi: GGUF adları -duman ile
     assert "sahte-duman-abl" in pen.gguf_satir["abl"][0].get_subtitle()
     pen.kapsam.set_selected(0)

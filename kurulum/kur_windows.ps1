@@ -1,4 +1,4 @@
-﻿# Abliterasyon Lab: Windows kurulumu (Kur.bat bunu çağırır).
+﻿# Abliteration Lab: Windows kurulumu (Kur.bat bunu çağırır).
 # Python 3.10+ bulur; yoksa Python 3.12'yi kullanıcı için kurar (winget ya da python.org), sonra kurulum\kur.py'yi
 # çalıştırır. Her şey program klasörünün içine kurulur; yalnız masaüstü ve Başlat menüsüne kısayol eklenir.
 param([Parameter(ValueFromRemainingArguments = $true)] [string[]] $Kalan)
@@ -33,7 +33,7 @@ function Python-Bul {
     return $null
 }
 
-Write-Host "Abliterasyon Lab kurulumu: $Kok"
+Write-Host "Abliteration Lab kurulumu: $Kok"
 $py = Python-Bul
 if (-not $py) {
     Write-Host "Python bulunamadı; Python 3.12 bu kullanıcı için kuruluyor (birkaç dakika)…"

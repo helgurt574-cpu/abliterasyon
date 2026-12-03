@@ -1,5 +1,5 @@
 #!/bin/bash
-# macOS: bu dosyaya çift tıklayın. Abliterasyon Lab'ı bu klasöre kurar (Terminal penceresinde çalışır).
+# macOS: bu dosyaya çift tıklayın. Abliteration Lab'ı bu klasöre kurar (Terminal penceresinde çalışır).
 cd "$(dirname "$0")" || exit 1
 bash kurulum/kur_mac.sh "$@"
 kod=$?

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Abliterasyon Lab: abliterasyon_tam.py için masaüstü arayüzü (GTK4 / Adwaita, Linux).
+"""Abliteration Lab: abliterasyon_tam.py için masaüstü arayüzü (GTK4 / Adwaita, Linux).
 
     python3 abliterasyon_arayuz.py
 
@@ -61,6 +61,13 @@ def gguf_sec(pencere, sonra):
     d.open(pencere, None, bitti)
 
 
+def tema_uygula(tema):
+    """sistem: masaüstünün açık/koyu ayarına uyar · acik / koyu: zorla."""
+    Adw.StyleManager.get_default().set_color_scheme({"acik": Adw.ColorScheme.FORCE_LIGHT,
+                                                     "koyu": Adw.ColorScheme.FORCE_DARK}.get(
+        tema, Adw.ColorScheme.DEFAULT))
+
+
 def klasor_sec(pencere, baslik, sonra):
     d = Gtk.FileDialog(title=baslik, modal=True)
 
@@ -84,7 +91,7 @@ def dugme_ikon(ikon, ipucu, cb):
 # ------------------------------------------------------------------ pencere
 class Pencere(Adw.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="Abliterasyon Lab", default_width=1250, default_height=820)
+        super().__init__(application=app, title=ortak.UYGULAMA_ADI, default_width=1250, default_height=820)
         self.is_ = None
         self.bilgi = None
         self.ad_elle = False
@@ -269,6 +276,11 @@ class Pencere(Adw.ApplicationWindow):
         self.kilavuz.connect("clicked", lambda *_: self._kilavuz_ac())
         ust_cubuk = Adw.HeaderBar()
         ust_cubuk.pack_start(self.kilavuz)
+        self.tema = Gtk.DropDown.new_from_strings([f"Tema: {ad}" for _, ad in ortak.TEMALAR])
+        self.tema.set_tooltip_text("Sistem: bilgisayarın açık/koyu ayarına uyar")
+        self.tema.set_selected([k for k, _ in ortak.TEMALAR].index(ortak.tema_ayari()))
+        self.tema.connect("notify::selected", lambda *_: self._tema_degisti())
+        ust_cubuk.pack_end(self.tema)
         gorunum.add_top_bar(ust_cubuk)
         eylem = Gio.SimpleAction.new("kilavuz", None)
         eylem.connect("activate", lambda *_: self._kilavuz_ac())
@@ -285,6 +297,12 @@ class Pencere(Adw.ApplicationWindow):
             self.ad_elle = ayar["ad"] != self._otomatik_ad(ayar.get("model", ""))
         self._bilgi_guncelle()
         GLib.timeout_add_seconds(1, self._saniye)
+
+    # ---------------- tema
+    def _tema_degisti(self):
+        tema = ortak.TEMALAR[self.tema.get_selected()][0]
+        tema_uygula(tema)
+        ortak.ayar_yaz({"tema": tema})
 
     # ---------------- ayarlar
     def _ayar_oku(self):
@@ -725,7 +743,7 @@ class Pencere(Adw.ApplicationWindow):
             self.log_dosya = None
         self.is_ = None
         self._aday_guncelle()
-        bildirim = Gio.Notification.new("Abliterasyon Lab")
+        bildirim = Gio.Notification.new(ortak.UYGULAMA_ADI)
         bildirim.set_body(f"{self.cikti_ad}: {mesaj}")
         self.get_application().send_notification("bitti", bildirim)
 
@@ -808,6 +826,7 @@ class Uygulama(Adw.Application):
         from gi.repository import Gdk
         Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(str(SIMGE_KLASORU))
         Gtk.Window.set_default_icon_name(UYGULAMA_KIMLIGI)
+        tema_uygula(ortak.tema_ayari())
 
     def do_activate(self):
         (self.get_active_window() or Pencere(self)).present()
@@ -815,5 +834,5 @@ class Uygulama(Adw.Application):
 
 if __name__ == "__main__":
     GLib.set_prgname(UYGULAMA_KIMLIGI)          # X11'de pencere sınıfı "python3" olmasın: dock simgeyi eşleştirsin
-    GLib.set_application_name("Abliterasyon Lab")
+    GLib.set_application_name(ortak.UYGULAMA_ADI)
     Uygulama().run(None)

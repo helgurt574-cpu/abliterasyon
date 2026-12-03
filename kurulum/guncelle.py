@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Abliterasyon Lab'ı GitHub'daki en yeni sürüme günceller. Doğrudan değil, şunlarla çalıştırılır:
+"""Abliteration Lab'ı GitHub'daki en yeni sürüme günceller. Doğrudan değil, şunlarla çalıştırılır:
 
     macOS:    Guncelle.command'a çift tıklayın       Windows:  Guncelle.bat'a çift tıklayın
     Linux:    .venv/bin/python kurulum/guncelle.py
@@ -19,7 +19,7 @@ import zipfile
 from pathlib import Path
 
 KOK = Path(__file__).resolve().parents[1]
-DEPO = "helgurt574-cpu/abliterasyon"
+DEPO = "helgurt574-cpu/abliteration-lab"
 URL = os.environ.get("ABL_GUNCELLE_URL", f"https://github.com/{DEPO}/archive/refs/heads/main.zip")
 KORU = {".venv", ".venv-gguf", "llama.cpp", "sonuclar", ".git", "__pycache__"}   # dokunulmayan klasörler
 
@@ -52,7 +52,7 @@ def main():
             akis.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, ValueError):
             pass
-    print(f"Abliterasyon Lab güncelleniyor · {KOK}")
+    print(f"Abliteration Lab güncelleniyor · {KOK}")
     if (KOK / ".git").exists():
         print("Bu klasör bir git deposu: güncellemek için  git pull  kullanın.")
         return 0
@@ -77,6 +77,9 @@ def main():
         degisen = kopyala(kaynak, KOK)
     print(f"\n✓ Güncel. {degisen} dosya yenilendi." if degisen else "\n✓ Zaten en yeni sürüm.")
     if degisen:
+        # kısayollar yeni sürümün adıyla yenilensin (kurulumda kısayol konmadıysa dokunulmaz)
+        import subprocess
+        subprocess.run([sys.executable, str(KOK / "kurulum/kur.py"), "--yalniz-kisayol"])
         print("Program açıksa kapatıp yeniden açın.")
     return 0
 

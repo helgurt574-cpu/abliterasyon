@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Abliterasyon Lab: Windows, macOS (ve GTK'sız Linux) için masaüstü arayüzü (Tkinter).
+"""Abliteration Lab: Windows, macOS (ve GTK'sız Linux) için masaüstü arayüzü (Tkinter).
 
     Windows:  .venv\\Scripts\\pythonw.exe arayuz_tk.py     (kurulum masaüstüne kısayol koyar)
     macOS:    .venv/bin/python arayuz_tk.py               (kurulum ~/Applications'a uygulama koyar)
@@ -42,7 +42,7 @@ def tk_metni(s: str) -> str:
     return re.sub(r"[\U00010000-\U0010FFFF]️?", "", s).strip()
 
 
-def mac_uygulama_adi(ad="Abliterasyon Lab"):
+def mac_uygulama_adi(ad=ortak.UYGULAMA_ADI):
     """macOS: menü çubuğunda "Python" yerine programın adı görünsün. Tk açılmadan önce çağrılmalı.
     Ana paketin bilgi sözlüğündeki CFBundleName değiştirilir (Objective-C çalışma zamanı, ek paket gerekmez)."""
     if not ortak.MAC:
@@ -84,6 +84,85 @@ def windows_uygulama_kimligi():
 
 DOSYA_ACIKLAMA = "Bilgisayardaki herhangi bir GGUF dosyasını seçip sohbette deneyin (ör. başka bir bilgisayarda " \
                  "yapılmış bir model)."
+
+ACIK = {"zemin": "#f3f3f5", "alan": "#ffffff", "yazi": "#1c1c1e", "soluk": "#666666", "uyari": "#a15c00",
+        "kenar": "#bdbdc2", "dugme": "#e4e4e8", "dugme_ust": "#d6d6dc", "secim": "#3478f6", "secim_yazi": "#ffffff",
+        "metin_zemin": "#ffffff", "metin": "#1c1c1e", "pasif": "#a0a0a6"}
+KOYU = {"zemin": "#1f1f22", "alan": "#2b2b2f", "yazi": "#ececf0", "soluk": "#a2a2aa", "uyari": "#f0a040",
+        "kenar": "#45454c", "dugme": "#34343a", "dugme_ust": "#414148", "secim": "#3d7bf0", "secim_yazi": "#ffffff",
+        "metin_zemin": "#161618", "metin": "#e6e6ea", "pasif": "#6c6c74"}
+
+
+def tema_uygula(stil: ttk.Style, tema: str) -> dict:
+    """Tk teması. sistem: Mac'te aqua (macOS'un açık/koyu ayarına kendisi uyar); Windows ve Linux'ta sistemin ayarına
+    göre açık ya da koyu. acik / koyu: zorla. Döner: tk.Text ve Canvas gibi ttk dışı parçalar için renkler."""
+    koyu = tema == "koyu" or (tema == "sistem" and not ortak.MAC and ortak.sistem_koyu_mu())
+    adlar = stil.theme_names()
+    if tema == "sistem" and ortak.MAC and "aqua" in adlar:
+        stil.theme_use("aqua")
+        renk = dict(KOYU if ortak.sistem_koyu_mu() else ACIK)
+        try:                                           # macOS'un kendi metin renkleri (açık/koyu kendiliğinden)
+            stil.master.winfo_rgb("systemTextBackgroundColor")
+            renk |= {"metin_zemin": "systemTextBackgroundColor", "metin": "systemTextColor"}
+        except tk.TclError:
+            pass
+        renk["zemin"] = stil.lookup("TFrame", "background") or renk["zemin"]
+        _ozel_stiller(stil, renk)
+        return renk
+    if not koyu and ortak.WINDOWS and "vista" in adlar:
+        stil.theme_use("vista")                        # Windows'un kendi görünümü (açık)
+        renk = dict(ACIK, zemin=stil.lookup("TFrame", "background") or ACIK["zemin"])
+        _ozel_stiller(stil, renk)
+        return renk
+    stil.theme_use("clam")
+    renk = dict(KOYU if koyu else ACIK)
+    r = renk
+    stil.configure(".", background=r["zemin"], foreground=r["yazi"], fieldbackground=r["alan"],
+                   bordercolor=r["kenar"], lightcolor=r["zemin"], darkcolor=r["zemin"], troughcolor=r["alan"],
+                   selectbackground=r["secim"], selectforeground=r["secim_yazi"], insertcolor=r["yazi"],
+                   arrowcolor=r["yazi"], focuscolor=r["secim"])
+    stil.map(".", foreground=[("disabled", r["pasif"])])
+    stil.configure("TButton", background=r["dugme"], bordercolor=r["kenar"], lightcolor=r["dugme"],
+                   darkcolor=r["dugme"])
+    stil.map("TButton", background=[("disabled", r["zemin"]), ("pressed", r["dugme_ust"]), ("active", r["dugme_ust"])],
+             foreground=[("disabled", r["pasif"])])
+    for w in ("TEntry", "TCombobox", "TSpinbox"):
+        stil.configure(w, fieldbackground=r["alan"], foreground=r["yazi"], insertcolor=r["yazi"],
+                       background=r["dugme"])
+        stil.map(w, fieldbackground=[("readonly", r["alan"]), ("disabled", r["zemin"])],
+                 foreground=[("disabled", r["pasif"])], selectbackground=[("readonly", r["alan"])],
+                 selectforeground=[("readonly", r["yazi"])])
+    stil.configure("TCheckbutton", indicatorbackground=r["alan"], indicatorforeground=r["yazi"])
+    stil.map("TCheckbutton", background=[("active", r["zemin"])],
+             indicatorbackground=[("selected", r["secim"]), ("disabled", r["zemin"])])
+    stil.configure("TRadiobutton", indicatorbackground=r["alan"])
+    stil.map("TRadiobutton", background=[("active", r["zemin"])])
+    stil.configure("Treeview", background=r["alan"], fieldbackground=r["alan"], foreground=r["yazi"])
+    stil.map("Treeview", background=[("selected", r["secim"])], foreground=[("selected", r["secim_yazi"])])
+    stil.configure("Treeview.Heading", background=r["dugme"], foreground=r["yazi"])
+    stil.map("Treeview.Heading", background=[("active", r["dugme_ust"])])
+    stil.configure("TLabelframe", background=r["zemin"], bordercolor=r["kenar"])
+    stil.configure("TLabelframe.Label", background=r["zemin"], foreground=r["yazi"])
+    stil.configure("TScrollbar", background=r["dugme"], troughcolor=r["zemin"], bordercolor=r["zemin"],
+                   arrowcolor=r["yazi"])
+    stil.configure("TSeparator", background=r["kenar"])
+    # açılır listeler (Combobox'un açılan kutusu ttk değil, tk Listbox)
+    kok = stil.master
+    for ad, deger in (("background", r["alan"]), ("foreground", r["yazi"]), ("selectBackground", r["secim"]),
+                      ("selectForeground", r["secim_yazi"])):
+        kok.option_add(f"*TCombobox*Listbox.{ad}", deger)
+    _ozel_stiller(stil, renk)
+    return renk
+
+
+def _ozel_stiller(stil, r):
+    """Programın kendi stilleri (her temada yeniden: ttk stilleri temaya bağlı)."""
+    stil.configure("Baslik.TLabel", font=("TkDefaultFont", 13, "bold"))
+    stil.configure("Kalin.TLabel", font=("TkDefaultFont", 10, "bold"))
+    stil.configure("Soluk.TLabel", foreground=r["soluk"])
+    stil.configure("Uyari.TLabel", foreground=r["uyari"])
+    stil.configure("Basla.TButton", font=("TkDefaultFont", 11, "bold"))
+
 
 class KaydirmaliCerceve(ttk.Frame):
     """Dikey kaydırılabilen çerçeve: içerik pencereye sığmazsa (küçük ekran, açık gelişmiş ayarlar) kaydırılır."""
@@ -136,19 +215,11 @@ class Uygulama(tk.Tk):
         mac_uygulama_adi()
         windows_uygulama_kimligi()
         super().__init__()
-        self.title("Abliterasyon Lab")
+        self.title(ortak.UYGULAMA_ADI)
         self.geometry("1280x860")
         self.minsize(960, 620)
-        stil = ttk.Style(self)
-        if "vista" in stil.theme_names():
-            stil.theme_use("vista")
-        elif not ortak.MAC and "clam" in stil.theme_names():
-            stil.theme_use("clam")
-        stil.configure("Baslik.TLabel", font=("TkDefaultFont", 13, "bold"))
-        stil.configure("Kalin.TLabel", font=("TkDefaultFont", 10, "bold"))
-        stil.configure("Soluk.TLabel", foreground="#666")
-        stil.configure("Uyari.TLabel", foreground="#a15c00")
-        stil.configure("Basla.TButton", font=("TkDefaultFont", 11, "bold"))
+        self.stil = ttk.Style(self)
+        self.renk = tema_uygula(self.stil, ortak.tema_ayari())
         self._simge()
 
         self.kuyruk: queue.Queue = queue.Queue()
@@ -282,6 +353,13 @@ class Uygulama(tk.Tk):
         ust.pack(fill="x")
         self.b_kilavuz = ttk.Button(ust, text="Kılavuz (F1)", command=self._kilavuz_ac)
         self.b_kilavuz.pack(side="right")
+        self.v_tema = tk.StringVar(value=dict(ortak.TEMALAR)[ortak.tema_ayari()])
+        self.c_tema = ttk.Combobox(ust, textvariable=self.v_tema, values=[t[1] for t in ortak.TEMALAR],
+                                   state="readonly", width=8)
+        self.c_tema.pack(side="right", padx=(0, 10))
+        self.c_tema.bind("<<ComboboxSelected>>", lambda _e: self._tema_sec(self._secim(ortak.TEMALAR,
+                                                                                       self.v_tema.get())))
+        ttk.Label(ust, text="Tema:").pack(side="right", padx=(0, 4))
         self.l_sure = ttk.Label(ust, text="", style="Soluk.TLabel")
         self.l_sure.pack(side="right", padx=(0, 12))
         self.l_durum = ttk.Label(ust, text="Hazır. Modeli seç, Başlat'a bas.", style="Baslik.TLabel")
@@ -337,7 +415,8 @@ class Uygulama(tk.Tk):
         cerceve.pack(fill="both", expand=True)
         yazi_tipi = "Consolas" if ortak.WINDOWS else "Menlo" if ortak.MAC else "Monospace"
         self.t_log = tk.Text(cerceve, wrap="char", font=(yazi_tipi, 10), state="disabled", padx=10, pady=8,
-                             relief="flat", borderwidth=1, highlightthickness=1, highlightbackground="#bbb")
+                             relief="flat", borderwidth=1, highlightthickness=1)
+        self._metin_renkleri()
         kay = ttk.Scrollbar(cerceve, command=self.t_log.yview)
         self.t_log.configure(yscrollcommand=kay.set)
         kay.pack(side="right", fill="y")
@@ -357,6 +436,20 @@ class Uygulama(tk.Tk):
             self.l_durum.configure(text="⚠ Kurulum eksik: Başlat'a basınca ayrıntı görünür")
         self.after(100, self._kuyrugu_bosalt)
         self.after(1000, self._saniye)
+
+    # ---------------- tema
+    def _metin_renkleri(self):
+        r = self.renk
+        self.configure(background=r["zemin"])
+        self.t_log.configure(background=r["metin_zemin"], foreground=r["metin"], insertbackground=r["metin"],
+                             highlightbackground=r["kenar"], highlightcolor=r["kenar"],
+                             selectbackground=r["secim"], selectforeground=r["secim_yazi"])
+        self.sol_kaydirma.tuval.configure(background=r["zemin"])
+
+    def _tema_sec(self, tema):
+        self.renk = tema_uygula(self.stil, tema)
+        self._metin_renkleri()
+        ortak.ayar_yaz({"tema": tema})
 
     def _simge(self):
         """Pencere simgesi (Windows görev çubuğu, macOS Dock). Tk SVG okuyamıyor: yanındaki PNG kullanılır."""
@@ -423,7 +516,7 @@ class Uygulama(tk.Tk):
 
     def _ac(self, yol):
         if not ortak.dosya_ac(yol):
-            messagebox.showinfo("Abliterasyon Lab", f"Henüz yok: {yol}", parent=self)
+            messagebox.showinfo(ortak.UYGULAMA_ADI, f"Henüz yok: {yol}", parent=self)
 
     def _secim(self, liste, metin):
         return next(a[0] for a in liste if a[1] == metin)
@@ -437,7 +530,7 @@ class Uygulama(tk.Tk):
 
     def _kilavuz_ac(self):
         if not ortak.kilavuz_ac():
-            messagebox.showinfo("Abliterasyon Lab", f"Kılavuz bulunamadı: {ortak.KILAVUZ}", parent=self)
+            messagebox.showinfo(ortak.UYGULAMA_ADI, f"Kılavuz bulunamadı: {ortak.KILAVUZ}", parent=self)
 
     # ---------------- model ve kaynak bilgisi
     def _bilgi_guncelle_sonra(self):
@@ -561,7 +654,7 @@ class Uygulama(tk.Tk):
     def _gguf_klasoru_ac(self, tur):
         yol = self._gguflar()[1][tur]
         if not ortak.klasorde_goster(yol):
-            messagebox.showinfo("Abliterasyon Lab", f"Henüz yok: {yol}", parent=self)
+            messagebox.showinfo(ortak.UYGULAMA_ADI, f"Henüz yok: {yol}", parent=self)
 
     def _sohbet_dugmesi(self, tur):
         ad, yollar_ = self._gguflar()

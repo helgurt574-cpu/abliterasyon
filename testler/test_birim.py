@@ -272,7 +272,7 @@ class GuncelleTesti(unittest.TestCase):
         import guncelle
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            yeni, kok = d / "abliterasyon-main", d / "kurulu"
+            yeni, kok = d / "abliteration-lab-main", d / "kurulu"
             for yol, icerik in (("ortak.py", "yeni"), ("kurulum/kur.py", "yeni kur"), ("README.md", "ayni"),
                                 ("sonuclar/x.txt", "ZIP'teki"), (".venv/y.txt", "ZIP'teki")):
                 (yeni / yol).parent.mkdir(parents=True, exist_ok=True)

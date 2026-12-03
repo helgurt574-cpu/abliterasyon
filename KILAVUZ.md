@@ -1,4 +1,4 @@
-# Abliterasyon Lab: kullanım kılavuzu
+# Abliteration Lab: kullanım kılavuzu
 
 > Linux, Windows ve Mac'te pencere aynı düzendedir. Windows ve Mac'te bazı düğmelerin simgesi yoktur
 > (ör. 📁 yerine "Klasörde göster", 💬 yerine yalnız "Sohbette dene").
@@ -211,6 +211,7 @@ göre seçersin.
 | **Çıktı klasörünü aç** | Bu işin sonuç klasörünü açar |
 | **Günlüğü temizle** | Yalnız ekrandaki günlüğü siler (dosyaya dokunmaz) |
 | **📖 Kılavuz** (Linux'ta sol üst, Windows ve Mac'te sağ üst; ya da F1) | Bu kılavuzu tarayıcıda açar |
+| **Tema** (sağ üst) | Sistem: bilgisayarın açık/koyu ayarına uyar. Açık ya da Koyu: her zaman o. Seçim hatırlanır |
 
 ## Başka katman dene
 
@@ -302,6 +303,10 @@ düşünme bütçesi doldu mu, ortalama kaç token düşündü.
 Program klasöründeki **Guncelle.command** (Mac) ya da **Guncelle.bat** (Windows) programı GitHub'daki en yeni
 sürüme getirir. Kurulum ve sonuçlar (indirilen modeller, raporlar, GGUF'lar) silinmez. Program açıksa sonra kapatıp
 yeniden açın.
+
+Programın adı **Abliterasyon Lab**'dan **Abliteration Lab**'a değişti, GitHub adresi de
+`github.com/helgurt574-cpu/abliteration-lab` oldu (eski adres yeni adrese yönlenir). Güncelleme, masaüstündeki ve
+menüdeki kısayolu yeni adla yeniler; eski adlı kısayol kaldırılır.
 
 ## Sorunlar
 

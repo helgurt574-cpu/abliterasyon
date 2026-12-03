@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Abliterasyon Lab kurulumu (Linux, Windows, macOS). Doğrudan değil, şunlarla çalıştırılır:
+"""Abliteration Lab kurulumu (Linux, Windows, macOS). Doğrudan değil, şunlarla çalıştırılır:
 
     Linux:    ./kurulum/kur_linux.sh            Windows:  Kur.bat'a çift tıklayın
     macOS:    Kur.command'a çift tıklayın (ya da: bash kurulum/kur_mac.sh)
@@ -45,6 +45,8 @@ EXE = ".exe" if WINDOWS else ""
 LLAMA = KOK / "llama.cpp"
 DEPO = "ggml-org/llama.cpp"
 TEST_MODELI = "Qwen/Qwen3-0.6B"
+AD = "Abliteration Lab"             # kısayolların adı
+ESKI_AD = "Abliterasyon Lab"       # önceki sürümlerin kısayol adı: varsa kaldırılır
 
 
 def yaz(s=""):
@@ -395,7 +397,7 @@ def kisayol_linux():
             yaz("   ⚠ Tkinter eksik. Arayüzün açılması için:  sudo apt install python3-tk")
     girdi = f"""[Desktop Entry]
 Type=Application
-Name=Abliterasyon Lab
+Name={AD}
 Comment=Modelden reddetme yönünü sil, GGUF yap, ölç
 Exec={komut}
 Path={KOK}
@@ -432,8 +434,14 @@ StartupWMClass=lab.abliterasyon.Arayuz
 
 
 def kisayol_mac():
-    """~/Applications/Abliterasyon Lab.app (Launchpad ve Spotlight'ta çıkar) + masaüstüne bağlantı."""
-    uyg = Path.home() / "Applications/Abliterasyon Lab.app"
+    """~/Applications/Abliteration Lab.app (Launchpad ve Spotlight'ta çıkar) + masaüstüne bağlantı."""
+    eski = Path.home() / f"Applications/{ESKI_AD}.app"      # önceki adla kurulmuş uygulama (bu klasörünkiyse)
+    calistirici = eski / "Contents/MacOS/abliterasyon"
+    if calistirici.exists() and str(KOK) in calistirici.read_text(encoding="utf-8", errors="ignore"):
+        shutil.rmtree(eski, ignore_errors=True)
+    if (Path.home() / f"Desktop/{ESKI_AD}.app").is_symlink():
+        (Path.home() / f"Desktop/{ESKI_AD}.app").unlink()
+    uyg = Path.home() / f"Applications/{AD}.app"
     icerik = uyg / "Contents"
     (icerik / "MacOS").mkdir(parents=True, exist_ok=True)
     (icerik / "Resources").mkdir(parents=True, exist_ok=True)
@@ -445,8 +453,8 @@ def kisayol_mac():
     (icerik / "Info.plist").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleName</key><string>Abliterasyon Lab</string>
-  <key>CFBundleDisplayName</key><string>Abliterasyon Lab</string>
+  <key>CFBundleName</key><string>{AD}</string>
+  <key>CFBundleDisplayName</key><string>{AD}</string>
   <key>CFBundleIdentifier</key><string>lab.abliterasyon.Arayuz</string>
   <key>CFBundleExecutable</key><string>abliterasyon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -456,13 +464,25 @@ def kisayol_mac():
 </dict></plist>
 """, encoding="utf-8")
     yaz(f"   uygulama: {uyg}")
-    masaustu = Path.home() / "Desktop/Abliterasyon Lab.app"
+    masaustu = Path.home() / f"Desktop/{AD}.app"
     if (Path.home() / "Desktop").is_dir():
         if masaustu.is_symlink():                       # eski bağlantıyı yenile (gerçek bir klasöre dokunma)
             masaustu.unlink()
         if not masaustu.exists():
             masaustu.symlink_to(uyg)
             yaz(f"   masaüstü: {masaustu}")
+
+
+def kisayol_var() -> bool:
+    """Bu kurulumun bir kısayolu var mı (eski ya da yeni adla)? Güncellemede yalnız varsa yenilenir."""
+    ev = Path.home()
+    if WINDOWS:
+        masa = Path(os.environ.get("USERPROFILE", ev)) / "Desktop"
+        menu = Path(os.environ.get("APPDATA", ev)) / "Microsoft/Windows/Start Menu/Programs"
+        return any((d / f"{a}.lnk").exists() for d in (masa, menu) for a in (AD, ESKI_AD))
+    if MAC:
+        return any((ev / f"Applications/{a}.app").exists() for a in (AD, ESKI_AD))
+    return (ev / ".local/share/applications/lab.abliterasyon.Arayuz.desktop").exists()
 
 
 def _icns(hedef: Path) -> bool:
@@ -480,10 +500,11 @@ def kisayol_windows():
     ps = ("$s = New-Object -ComObject WScript.Shell; "
           "foreach ($d in @([Environment]::GetFolderPath('Desktop'), "
           "(Join-Path ([Environment]::GetFolderPath('Programs')) '')) ) { "
-          "$k = $s.CreateShortcut((Join-Path $d 'Abliterasyon Lab.lnk')); "
+          f"Remove-Item -LiteralPath (Join-Path $d '{ESKI_AD}.lnk') -ErrorAction SilentlyContinue; "
+          f"$k = $s.CreateShortcut((Join-Path $d '{AD}.lnk')); "
           f"$k.TargetPath = '{pyw}'; $k.Arguments = '\"{betik}\"'; $k.WorkingDirectory = '{KOK}'; "
           f"$k.IconLocation = '{KOK / 'simge' / 'lab.abliterasyon.Arayuz.ico'},0'; "
-          "$k.Description = 'Abliterasyon Lab'; $k.Save(); Write-Output $k.FullName }")
+          f"$k.Description = '{AD}'; $k.Save(); Write-Output $k.FullName }}")
     r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
                        capture_output=True, text=True)
     for satir in r.stdout.split("\n"):
@@ -520,14 +541,21 @@ def main():
     ap.add_argument("--llama-surum", default="latest")
     ap.add_argument("--kisayol-yok", action="store_true")
     ap.add_argument("--test", action="store_true")
+    ap.add_argument("--yalniz-kisayol", action="store_true",
+                    help="yalnız kısayolları yenile (güncellemeden sonra; kısayol hiç yoksa dokunmaz)")
     a = ap.parse_args()
     for akis in (sys.stdout, sys.stderr):
         try:
             akis.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, ValueError):
             pass
+    if a.yalniz_kisayol:
+        if kisayol_var():
+            baslik("Kısayol")
+            kisayol_windows() if WINDOWS else kisayol_mac() if MAC else kisayol_linux()
+        return
 
-    yaz(f"Abliterasyon Lab kurulumu · {KOK}")
+    yaz(f"{AD} kurulumu · {KOK}")
     yaz(f"Python {platform.python_version()} · {platform.system()} {platform.machine()}")
     if sys.version_info < (3, 10):
         dur("Python 3.10 ya da daha yenisi gerekli.")
@@ -558,7 +586,7 @@ def main():
         dur("Bazı parçalar eksik (yukarıda !! ile başlayan satırlar).")
     if a.test:
         deneme(cihaz)
-    yaz("\n✓ Kurulum tamam. Masaüstündeki 'Abliterasyon Lab' kısayolu ile açın" +
+    yaz(f"\n✓ Kurulum tamam. Masaüstündeki '{AD}' kısayolu ile açın" +
         (" (ya da Launchpad'den)." if MAC else ".") if not a.kisayol_yok else
         "\n✓ Kurulum tamam.")
 

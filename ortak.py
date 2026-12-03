@@ -46,6 +46,11 @@ MODEL_TURU = {
     "yok": ("💬 Düşünmeyen model (Instruct)", "Cevabı doğrudan verir; klasik ölçüm."),
 }
 
+UYGULAMA_ADI = "Abliteration Lab"           # pencere, menü ve kısayollarda görünen ad (iç kimlikler eski adla kalır)
+
+# Tema: (ayar değeri, gösterilen ad)
+TEMALAR = [("sistem", "Sistem"), ("acik", "Açık"), ("koyu", "Koyu")]
+
 if WINDOWS:
     AYAR = Path(os.environ.get("APPDATA", Path.home())) / "abliterasyon_lab.json"
 else:
@@ -318,7 +323,7 @@ def kilavuz_ac() -> bool:
             Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
         hedef = kok / "abliterasyon_lab" / "kilavuz.html"
         hedef.parent.mkdir(parents=True, exist_ok=True)
-        hedef.write_text(md_html(KILAVUZ.read_text(encoding="utf-8"), "Abliterasyon Lab: kullanım kılavuzu"),
+        hedef.write_text(md_html(KILAVUZ.read_text(encoding="utf-8"), f"{UYGULAMA_ADI}: kullanım kılavuzu"),
                          encoding="utf-8")
     except OSError:
         return dosya_ac(KILAVUZ)
@@ -579,6 +584,31 @@ def kaynak_durumu(bilgi, cikti: Path, cihaz: str):
     return satirlar + [f"⚠ {u}" for u in uyarilar], uyarilar
 
 
+# ------------------------------------------------------------------ tema
+def tema_ayari() -> str:
+    t = ayar_oku().get("tema")
+    return t if t in dict(TEMALAR) else "sistem"
+
+
+def sistem_koyu_mu() -> bool:
+    """İşletim sistemi koyu temada mı? (Windows: uygulama teması, macOS: Görünüm, Linux/GNOME: renk şeması)"""
+    try:
+        if WINDOWS:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as k:
+                return winreg.QueryValueEx(k, "AppsUseLightTheme")[0] == 0
+        if MAC:
+            r = subprocess.run(["defaults", "read", "-g", "AppleInterfaceStyle"], capture_output=True, text=True,
+                               timeout=5)
+            return "dark" in r.stdout.lower()
+        r = subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"], capture_output=True,
+                           text=True, timeout=5)
+        return "dark" in r.stdout.lower()
+    except (OSError, ImportError, subprocess.SubprocessError):
+        return False
+
+
 # ------------------------------------------------------------------ ayarlar
 def ayar_oku() -> dict:
     try:
@@ -588,9 +618,10 @@ def ayar_oku() -> dict:
 
 
 def ayar_yaz(d: dict):
+    """Verilen ayarları kaydedilmiş olanların üstüne yazar (verilmeyenler, ör. tema, kalır)."""
     try:
         AYAR.parent.mkdir(parents=True, exist_ok=True)
-        AYAR.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+        AYAR.write_text(json.dumps(ayar_oku() | d, ensure_ascii=False, indent=1), encoding="utf-8")
     except OSError:
         pass
 
@@ -829,7 +860,7 @@ class UykuEngeli:
             elif MAC:
                 self.p = subprocess.Popen(["caffeinate", "-i", "-s", "-w", str(os.getpid())], **sessiz)
             elif shutil.which("systemd-inhibit") and shutil.which("tail"):
-                self.p = subprocess.Popen(["systemd-inhibit", "--what=idle:sleep", "--who=Abliterasyon Lab",
+                self.p = subprocess.Popen(["systemd-inhibit", "--what=idle:sleep", f"--who={UYGULAMA_ADI}",
                                            "--why=Abliterasyon işi sürüyor", "--mode=block",
                                            "tail", f"--pid={os.getpid()}", "-f", "/dev/null"], **sessiz)
         except (OSError, AttributeError):
