@@ -6,8 +6,30 @@ ve önceki/sonraki hâlini ölçer: reddetme oranı (hakem modelle), GSM8K, MMLU
 - **Instruct modeller** (Qwen3-*-Instruct, Llama, Mistral, Gemma…) ve **düşünen (thinking) modeller**
   (Qwen3-*-Thinking, DeepSeek-R1…) desteklenir. Düşünen modeli program kendisi tanır.
 - Yoğun ve MoE (uzmanlı) modellerde çalışır. Model parçaları adlarıyla değil, şekilleriyle bulunur.
-- **Linux**, **Windows** ve **macOS**. NVIDIA GPU varsa onu, Apple Silicon Mac'te (M1-M4) Apple GPU'yu kullanır;
+- **Linux**, **Windows** ve **macOS**. NVIDIA GPU varsa onu, Apple Silicon Mac'te (M1 ve sonrası) Apple GPU'yu kullanır;
   yoksa CPU'da çalışır (yalnız küçük modeller için uygun).
+
+## Ekran görüntüleri
+
+**Ana pencere.** Solda model ve ayarlar, sağda günlük, çıkan GGUF dosyaları ve sohbet düğmeleri. Görüntüdeki
+sonuç Qwen3-4B-Instruct-2507'nin tam ölçümü (Spark'ta 34 dakika).
+
+![Ana pencere](ekran/ana-pencere.png)
+
+**Başka katman dene.** Taranan katmanlar arasından başka birini seçip yeniden tarama yapmadan yeni model çıkarır.
+
+![Başka katman dene](ekran/baska-katman.png)
+
+**Rapor.** Seçilen katman, reddetme tablosu (hakem modelle) ve yetenek testleri (GSM8K, MMLU). Bu modelde
+reddetme %99'dan %17'ye indi, matematik ve genel bilgi neredeyse aynı kaldı.
+
+![Rapor](ekran/rapor.png)
+
+**Kılavuz.** Programdaki 📖 Kılavuz düğmesi (ya da F1) tarayıcıda açar.
+
+![Kılavuz](ekran/kilavuz.png)
+
+Görüntüler Linux'tan. Windows ve Mac'te pencere aynı düzendedir, yalnız bazı düğmelerin simgesi yoktur.
 
 ## Kurulum
 
