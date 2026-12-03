@@ -12,6 +12,8 @@ import shutil
 import sys
 from pathlib import Path
 
+from dil import _t
+
 WINDOWS = os.name == "nt"
 MAC = sys.platform == "darwin"
 EXE = ".exe" if WINDOWS else ""
@@ -101,12 +103,12 @@ def eksikler() -> list[str]:
     """Kurulumda eksik olan parçalar (boşsa her şey yerinde)."""
     e = []
     if not ana_python().exists():
-        e.append(f"Python ortamı yok: {ana_python()}")
+        e.append(_t('Python ortamı yok: {0}').format(ana_python()))
     if not llama_kaynak():
-        e.append("llama.cpp kaynak klasörü (convert_hf_to_gguf.py) bulunamadı")
+        e.append(_t("llama.cpp kaynak klasörü (convert_hf_to_gguf.py) bulunamadı"))
     for ad in ("llama-server", "llama-quantize"):
         if not llama_arac(ad):
-            e.append(f"{ad}{EXE} bulunamadı")
+            e.append(_t('{0}{1} bulunamadı').format(ad, EXE))
     return e
 
 

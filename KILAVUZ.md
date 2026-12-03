@@ -212,6 +212,7 @@ göre seçersin.
 | **Günlüğü temizle** | Yalnız ekrandaki günlüğü siler (dosyaya dokunmaz) |
 | **📖 Kılavuz** (Linux'ta sol üst, Windows ve Mac'te sağ üst; ya da F1) | Bu kılavuzu tarayıcıda açar |
 | **Tema** (sağ üst) | Sistem: bilgisayarın açık/koyu ayarına uyar. Açık ya da Koyu: her zaman o. Seçim hatırlanır |
+| **Dil** (sağ üst: Türkçe / Kurmancî) | Arayüzün ve kılavuzun dili. Değişince program yeniden açılır (iş sürerken değiştirirsen bir sonraki açılışta). Rapor ve günlük Türkçe kalır |
 
 ## Başka katman dene
 

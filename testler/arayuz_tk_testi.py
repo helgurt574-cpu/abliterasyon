@@ -170,6 +170,11 @@ def main():
     app._tema_sec("acik")
     assert app.t_log.cget("background") == arayuz_tk.ACIK["metin_zemin"]
     print("✓ tema")
+    app._dil_sec("ku", sor=False)
+    assert ortak.ayar_oku().get("dil") == "ku", ortak.ayar_oku()
+    app._dil_sec("tr", sor=False)
+    assert ortak.ayar_oku().get("dil") == "tr"
+    print("✓ dil seçimi")
     app.v_kapsam.set("Kurulum testi")
     app.update()
     assert "sahte-duman-abl" in app.gguf_satir["abl"][1].get(), app.gguf_satir["abl"][1].get()

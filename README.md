@@ -11,6 +11,13 @@ ve önceki/sonraki hâlini ölçer: reddetme oranı (hakem modelle), GSM8K, MMLU
 - **Linux**, **Windows** ve **macOS**. NVIDIA GPU varsa onu, Apple Silicon Mac'te (M1 ve sonrası) Apple GPU'yu kullanır;
   yoksa CPU'da çalışır (yalnız küçük modeller için uygun).
 
+**Dil / Ziman:** Türkçe ve Kurmancî. Sağ üstteki dil seçimiyle değişir (program yeniden açılır).
+
+> **Bi Kurmancî:** Abliteration Lab rêwerza redkirinê ji modelên zimanî jê dibe (abliteration), modelê vediguherîne
+> GGUF û berê/piştî dipîve (redkirin, GSM8K, MMLU). Li Linux, Windows û macOS dixebite. Ziman ji quncika jor a
+> rastê tê guhertin: **Kurmancî**. Rêbera bikaranînê bi Kurmancî jî heye (bişkoja **Rêber** an F1). Rapor û tomara
+> kar bi Tirkî ne.
+
 ## Ekran görüntüleri
 
 **Ana pencere.** Solda model ve ayarlar, sağda günlük, çıkan GGUF dosyaları ve sohbet düğmeleri. Görüntüdeki
@@ -21,6 +28,10 @@ sonuç Qwen3-4B-Instruct-2507'nin tam ölçümü (Spark'ta 34 dakika).
 Sağ üstteki **Tema** ile koyu görünüm:
 
 ![Ana pencere, koyu tema](ekran/ana-pencere-koyu.png)
+
+Kurmancî arayüz:
+
+![Ana pencere, Kurmancî](ekran/ana-pencere-ku.png)
 
 **Başka katman dene.** Taranan katmanlar arasından başka birini seçip yeniden tarama yapmadan yeni model çıkarır.
 

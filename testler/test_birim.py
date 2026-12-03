@@ -359,3 +359,37 @@ class UykuEngeliTesti(unittest.TestCase):
         e.birak()
         self.assertFalse(e.etkin())
         e.birak()                                     # ikinci kez bırakmak sorun değil
+
+
+class DilTesti(unittest.TestCase):
+    """Kurmancî çeviri: koddaki her _t("…") metninin çevirisi olmalı, {0} gibi yer tutucular aynı kalmalı."""
+
+    def anahtarlar(self):
+        import ast
+        out = set()
+        for f in ("ortak.py", "yollar.py", "abliterasyon_arayuz.py", "arayuz_tk.py"):
+            for n in ast.walk(ast.parse((KOK / f).read_text(encoding="utf-8"))):
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "_t" and n.args \
+                        and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str):
+                    out.add(n.args[0].value)
+        return out
+
+    def test_ceviri_tam(self):
+        import re
+        ku = json.loads((KOK / "ceviri/ku.json").read_text(encoding="utf-8"))
+        anahtar = self.anahtarlar()
+        self.assertGreater(len(anahtar), 150)
+        self.assertEqual(sorted(anahtar - set(ku)), [], "çevirisi olmayan metinler")
+        yer = lambda s: sorted(re.findall(r"\{[^{}]*\}", s))  # noqa: E731
+        for k, v in ku.items():
+            self.assertEqual(yer(k), yer(v), k)
+            self.assertTrue(v.strip() or not k.strip(), k)
+
+    def test_dil_secimi(self):
+        import subprocess
+        kod = ("import dil; dil.kur('ku'); print(dil._t('Başlat'), dil._t('çevirisi olmayan'), "
+               "dil.kilavuz_dosyasi().name); dil.kur('tr'); print(dil._t('Başlat'))")
+        r = subprocess.run([sys.executable, "-c", kod], cwd=KOK, capture_output=True, text=True, encoding="utf-8")
+        satir = r.stdout.splitlines()
+        self.assertTrue(satir[0].startswith("Dest pê bike çevirisi olmayan KILAVUZ"), r.stdout + r.stderr)
+        self.assertEqual(satir[1], "Başlat")

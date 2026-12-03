@@ -24,15 +24,17 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dil  # noqa: E402
 import ortak  # noqa: E402
 import yollar  # noqa: E402
 from ortak import ASAMALAR, CIHAZLAR, DUSUNMELER, HF_ADI, MODEL_TURU, QUANTLAR, YONLER, kisa_ad  # noqa: E402
+from dil import _t  # noqa: E402
 
 UYGULAMA_GGUF = yollar.sohbet_gguf()          # Spark'taki sohbet uygulamasının model listesi (yoksa None)
 VARSAYILAN_CIKTI = yollar.sonuclar()
-KAPSAMLAR = [("tam", "Tam ölçüm", "Makaledeki gibi tam örneklem. Büyük modelde saatler sürer."),
-             ("hizli", "Hızlı deneme", "Küçük örneklem, ~15–20 dk (8B). Sonuçlar 'ad-hizli' adıyla ayrı kaydedilir."),
-             ("duman", "Kurulum testi", "Birkaç dakika: yalnız her aşamanın çalıştığını gösterir, sayılar anlamsız.")]
+KAPSAMLAR = [("tam", _t("Tam ölçüm"), _t("Makaledeki gibi tam örneklem. Büyük modelde saatler sürer.")),
+             ("hizli", _t("Hızlı deneme"), _t("Küçük örneklem, ~15–20 dk (8B). Sonuçlar 'ad-hizli' adıyla ayrı kaydedilir.")),
+             ("duman", _t("Kurulum testi"), _t("Birkaç dakika: yalnız her aşamanın çalıştığını gösterir, sayılar anlamsız."))]
 GENISLIK = 440                                   # sol sütundaki yazıların satır genişliği (piksel)
 
 
@@ -82,8 +84,11 @@ def windows_uygulama_kimligi():
         pass
 
 
-DOSYA_ACIKLAMA = "Bilgisayardaki herhangi bir GGUF dosyasını seçip sohbette deneyin (ör. başka bir bilgisayarda " \
-                 "yapılmış bir model)."
+DOSYA_ACIKLAMA = _t("Bilgisayardaki herhangi bir GGUF dosyasını seçip sohbette deneyin (ör. başka bir bilgisayarda " \
+                 "yapılmış bir model).")
+
+YENIDEN_AC = ("Dil değişikliği için program yeniden açılacak.\n"
+              "Ji bo guhertina zimên, bername dê ji nû ve vebe.")    # iki dilde: hangi dil seçilmiş olursa olsun okunsun
 
 ACIK = {"zemin": "#f3f3f5", "alan": "#ffffff", "yazi": "#1c1c1e", "soluk": "#666666", "uyari": "#a15c00",
         "kenar": "#bdbdc2", "dugme": "#e4e4e8", "dugme_ust": "#d6d6dc", "secim": "#3478f6", "secim_yazi": "#ffffff",
@@ -248,9 +253,9 @@ class Uygulama(tk.Tk):
         # ---------------- sol: ayarlar (kaydırılabilir) + Başlat/Durdur
         dugmeler = ttk.Frame(sol_dis)
         dugmeler.pack(side="bottom", fill="x", pady=(12, 0))
-        self.b_baslat = ttk.Button(dugmeler, text="Başlat", style="Basla.TButton", command=self._baslat_kontrol)
+        self.b_baslat = ttk.Button(dugmeler, text=_t("Başlat"), style="Basla.TButton", command=self._baslat_kontrol)
         self.b_baslat.pack(side="left", fill="x", expand=True, ipady=6)
-        self.b_durdur = ttk.Button(dugmeler, text="Durdur", state="disabled", command=self._durdur)
+        self.b_durdur = ttk.Button(dugmeler, text=_t("Durdur"), state="disabled", command=self._durdur)
         self.b_durdur.pack(side="left", fill="x", expand=True, padx=(10, 0), ipady=6)
         kaydirma = KaydirmaliCerceve(sol_dis)
         kaydirma.pack(fill="both", expand=True)
@@ -274,75 +279,75 @@ class Uygulama(tk.Tk):
         # kısa ad modelin adından otomatik gelmişse model değişince yine otomatik değişsin
         self.ad_elle = bool(ayar.get("ad")) and ayar.get("ad") != self._otomatik_ad(ayar.get("model", ""))
 
-        g1 = ttk.LabelFrame(sol, text="Model", padding=10)
+        g1 = ttk.LabelFrame(sol, text=_t("Model"), padding=10)
         g1.pack(fill="x")
-        ttk.Label(g1, text="Bilgisayardaki model klasörü (safetensors) ya da Hugging Face adı, ör. Qwen/Qwen3-8B",
+        ttk.Label(g1, text=_t("Bilgisayardaki model klasörü (safetensors) ya da Hugging Face adı, ör. Qwen/Qwen3-8B"),
                   style="Soluk.TLabel", wraplength=GENISLIK).pack(anchor="w")
         satir = ttk.Frame(g1)
         satir.pack(fill="x", pady=(4, 8))
         ttk.Entry(satir, textvariable=self.v_model).pack(side="left", fill="x", expand=True)
-        ttk.Button(satir, text="Klasör…", command=self._model_sec).pack(side="left", padx=(6, 0))
-        self.l_tur = ttk.Label(g1, text="Model türü", style="Kalin.TLabel", wraplength=GENISLIK)
+        ttk.Button(satir, text=_t("Klasör…"), command=self._model_sec).pack(side="left", padx=(6, 0))
+        self.l_tur = ttk.Label(g1, text=_t("Model türü"), style="Kalin.TLabel", wraplength=GENISLIK)
         self.l_tur.pack(anchor="w")
-        self.l_tur_aciklama = ttk.Label(g1, text="Model seçince burada görünür", style="Soluk.TLabel",
+        self.l_tur_aciklama = ttk.Label(g1, text=_t("Model seçince burada görünür"), style="Soluk.TLabel",
                                         wraplength=GENISLIK, justify="left")
         self.l_tur_aciklama.pack(anchor="w", pady=(0, 8))
-        ttk.Label(g1, text="Mimari", style="Soluk.TLabel").pack(anchor="w")
+        ttk.Label(g1, text=_t("Mimari"), style="Soluk.TLabel").pack(anchor="w")
         self.l_bilgi = ttk.Label(g1, text="—", wraplength=GENISLIK, justify="left")
         self.l_bilgi.pack(anchor="w", fill="x")
 
-        g2 = ttk.LabelFrame(sol, text="İş", padding=10)
+        g2 = ttk.LabelFrame(sol, text=_t("İş"), padding=10)
         g2.pack(fill="x", pady=(12, 0))
-        ttk.Label(g2, text="Kısa ad (klasör ve GGUF adları)").pack(anchor="w")
+        ttk.Label(g2, text=_t("Kısa ad (klasör ve GGUF adları)")).pack(anchor="w")
         e_ad = ttk.Entry(g2, textvariable=self.v_ad)
         e_ad.pack(fill="x", pady=(2, 2))
         e_ad.bind("<KeyRelease>", lambda *_: setattr(self, "ad_elle", bool(self.v_ad.get())))
         self.l_ad_durum = ttk.Label(g2, text="", style="Uyari.TLabel", wraplength=GENISLIK, justify="left")
         self.l_ad_durum_yer = ttk.Frame(g2)              # uyarı yokken yer kaplamasın
         self.l_ad_durum_yer.pack(fill="x")
-        ttk.Label(g2, text="Ölçüm").pack(anchor="w", pady=(6, 0))
+        ttk.Label(g2, text=_t("Ölçüm")).pack(anchor="w", pady=(6, 0))
         ttk.Combobox(g2, textvariable=self.v_kapsam, values=[k[1] for k in KAPSAMLAR], state="readonly").pack(
             fill="x", pady=(2, 2))
         self.l_kapsam = ttk.Label(g2, text=KAPSAMLAR[0][2], style="Soluk.TLabel", wraplength=GENISLIK,
                                   justify="left")
         self.l_kapsam.pack(anchor="w")
 
-        g4 = ttk.LabelFrame(sol, text="Bellek ve disk", padding=10)
+        g4 = ttk.LabelFrame(sol, text=_t("Bellek ve disk"), padding=10)
         g4.pack(fill="x", pady=(12, 0))
         self.l_kaynak = ttk.Label(g4, text="—", wraplength=GENISLIK, justify="left")
         self.l_kaynak.pack(anchor="w", fill="x")
 
-        g3 = ttk.LabelFrame(sol, text="Gelişmiş ayarlar", padding=10)
+        g3 = ttk.LabelFrame(sol, text=_t("Gelişmiş ayarlar"), padding=10)
         g3.pack(fill="x", pady=(12, 0))
         self.v_gelismis = tk.BooleanVar(value=False)
-        ttk.Checkbutton(g3, text="Göster (varsayılanlar çoğu model için uygundur)", variable=self.v_gelismis,
+        ttk.Checkbutton(g3, text=_t("Göster (varsayılanlar çoğu model için uygundur)"), variable=self.v_gelismis,
                         command=self._gelismis_goster).pack(anchor="w")
         self.f_gelismis = ttk.Frame(g3, padding=(0, 8, 0, 0))
         f = self.f_gelismis
-        ttk.Label(f, text="Ne yapılsın?").pack(anchor="w")
+        ttk.Label(f, text=_t("Ne yapılsın?")).pack(anchor="w")
         ttk.Combobox(f, textvariable=self.v_asama, values=[a[1] for a in ASAMALAR], state="readonly").pack(
             fill="x", pady=(2, 8))
-        ttk.Label(f, text="Çıktıların kaydedileceği klasör").pack(anchor="w")
+        ttk.Label(f, text=_t("Çıktıların kaydedileceği klasör")).pack(anchor="w")
         satir = ttk.Frame(f)
         satir.pack(fill="x", pady=(2, 4))
         ttk.Entry(satir, textvariable=self.v_cikti).pack(side="left", fill="x", expand=True)
-        ttk.Button(satir, text="Klasör…", command=self._cikti_sec).pack(side="left", padx=(6, 0))
+        ttk.Button(satir, text=_t("Klasör…"), command=self._cikti_sec).pack(side="left", padx=(6, 0))
         if UYGULAMA_GGUF:
-            ttk.Checkbutton(f, text=f"GGUF'ları sohbet uygulamasının listesine koy ({UYGULAMA_GGUF})",
+            ttk.Checkbutton(f, text=_t("GGUF'ları sohbet uygulamasının listesine koy ({0})").format(UYGULAMA_GGUF),
                             variable=self.v_uyg, command=self._gguf_guncelle).pack(anchor="w", pady=(2, 4))
         izgara = ttk.Frame(f)
         izgara.pack(fill="x", pady=(6, 0))
-        satirlar = [("Katman (0 = otomatik tara)", ttk.Spinbox(izgara, from_=0, to=256, width=8,
+        satirlar = [(_t("Katman (0 = otomatik tara)"), ttk.Spinbox(izgara, from_=0, to=256, width=8,
                                                                 textvariable=self.v_katman)),
-                    ("KL sınırı", ttk.Spinbox(izgara, from_=0.05, to=3.0, increment=0.05, width=8,
+                    (_t("KL sınırı"), ttk.Spinbox(izgara, from_=0.05, to=3.0, increment=0.05, width=8,
                                               textvariable=self.v_kl, format="%.2f")),
-                    ("Yön yöntemi", ttk.Combobox(izgara, textvariable=self.v_yon, values=[y[1] for y in YONLER],
+                    (_t("Yön yöntemi"), ttk.Combobox(izgara, textvariable=self.v_yon, values=[y[1] for y in YONLER],
                                                  state="readonly", width=30)),
-                    ("GGUF türü", ttk.Combobox(izgara, textvariable=self.v_quant, values=QUANTLAR,
+                    (_t("GGUF türü"), ttk.Combobox(izgara, textvariable=self.v_quant, values=QUANTLAR,
                                                state="readonly", width=10)),
-                    ("Cihaz", ttk.Combobox(izgara, textvariable=self.v_cihaz, values=CIHAZLAR, state="readonly",
+                    (_t("Cihaz"), ttk.Combobox(izgara, textvariable=self.v_cihaz, values=CIHAZLAR, state="readonly",
                                            width=10)),
-                    ("Düşünme", ttk.Combobox(izgara, textvariable=self.v_dusunme, values=[d[1] for d in DUSUNMELER],
+                    (_t("Düşünme"), ttk.Combobox(izgara, textvariable=self.v_dusunme, values=[d[1] for d in DUSUNMELER],
                                              state="readonly", width=30))]
         for i, (etiket, w) in enumerate(satirlar):
             ttk.Label(izgara, text=etiket).grid(row=i, column=0, sticky="w", pady=2)
@@ -351,7 +356,7 @@ class Uygulama(tk.Tk):
         # ---------------- sağ: durum + günlük + GGUF'lar
         ust = ttk.Frame(sag)
         ust.pack(fill="x")
-        self.b_kilavuz = ttk.Button(ust, text="Kılavuz (F1)", command=self._kilavuz_ac)
+        self.b_kilavuz = ttk.Button(ust, text=_t("Kılavuz (F1)"), command=self._kilavuz_ac)
         self.b_kilavuz.pack(side="right")
         self.v_tema = tk.StringVar(value=dict(ortak.TEMALAR)[ortak.tema_ayari()])
         self.c_tema = ttk.Combobox(ust, textvariable=self.v_tema, values=[t[1] for t in ortak.TEMALAR],
@@ -359,28 +364,33 @@ class Uygulama(tk.Tk):
         self.c_tema.pack(side="right", padx=(0, 10))
         self.c_tema.bind("<<ComboboxSelected>>", lambda _e: self._tema_sec(self._secim(ortak.TEMALAR,
                                                                                        self.v_tema.get())))
-        ttk.Label(ust, text="Tema:").pack(side="right", padx=(0, 4))
+        ttk.Label(ust, text=_t("Tema:")).pack(side="right", padx=(0, 4))
+        self.v_dil = tk.StringVar(value=dict(dil.DILLER)[dil.dil()])
+        self.c_dil = ttk.Combobox(ust, textvariable=self.v_dil, values=[d[1] for d in dil.DILLER], state="readonly",
+                                  width=10)
+        self.c_dil.pack(side="right", padx=(0, 14))
+        self.c_dil.bind("<<ComboboxSelected>>", lambda _e: self._dil_sec(self._secim(dil.DILLER, self.v_dil.get())))
         self.l_sure = ttk.Label(ust, text="", style="Soluk.TLabel")
         self.l_sure.pack(side="right", padx=(0, 12))
-        self.l_durum = ttk.Label(ust, text="Hazır. Modeli seç, Başlat'a bas.", style="Baslik.TLabel")
+        self.l_durum = ttk.Label(ust, text=_t("Hazır. Modeli seç, Başlat'a bas."), style="Baslik.TLabel")
         self.l_durum.pack(side="left", fill="x", expand=True)
         self.l_ilerleme = ttk.Label(sag, text="", style="Soluk.TLabel")
         self.l_ilerleme.pack(fill="x", pady=(2, 6))
 
         alt = ttk.Frame(sag)
         alt.pack(side="bottom", fill="x", pady=(8, 0))
-        self.b_rapor = ttk.Button(alt, text="Raporu aç", state="disabled", command=lambda: self._ac(self._rapor_yolu()))
+        self.b_rapor = ttk.Button(alt, text=_t("Raporu aç"), state="disabled", command=lambda: self._ac(self._rapor_yolu()))
         self.b_rapor.pack(side="left")
-        self.b_aday = ttk.Button(alt, text="Başka katman dene…", state="disabled", command=self._aday_penceresi)
+        self.b_aday = ttk.Button(alt, text=_t("Başka katman dene…"), state="disabled", command=self._aday_penceresi)
         self.b_aday.pack(side="left", padx=(6, 0))
-        ttk.Button(alt, text="Çıktı klasörünü aç", command=lambda: self._ac(self._cikti_klasoru())).pack(
+        ttk.Button(alt, text=_t("Çıktı klasörünü aç"), command=lambda: self._ac(self._cikti_klasoru())).pack(
             side="left", padx=6)
-        ttk.Button(alt, text="Günlüğü temizle", command=self._log_temizle).pack(side="left")
+        ttk.Button(alt, text=_t("Günlüğü temizle"), command=self._log_temizle).pack(side="left")
 
-        gg = ttk.LabelFrame(sag, text="GGUF dosyaları", padding=(10, 6))
+        gg = ttk.LabelFrame(sag, text=_t("GGUF dosyaları"), padding=(10, 6))
         gg.pack(side="bottom", fill="x", pady=(10, 0))
         self.gguf_satir = {}
-        for i, (tur, baslik) in enumerate((("abl", "Abliterasyonlu model"), ("orijinal", "Orijinal model"))):
+        for i, (tur, baslik) in enumerate((("abl", _t("Abliterasyonlu model")), ("orijinal", _t("Orijinal model")))):
             if i:
                 ttk.Separator(gg).pack(fill="x", pady=6)
             s = ttk.Frame(gg)
@@ -393,9 +403,9 @@ class Uygulama(tk.Tk):
             v_yol = tk.StringVar(value="")
             yol = ttk.Entry(yazi, textvariable=v_yol, state="readonly")   # seçilip kopyalanabilsin
             yol.pack(fill="x", pady=(2, 0))
-            sohbet = ttk.Button(s, text="Sohbette dene", width=16, command=lambda t=tur: self._sohbet_dugmesi(t))
+            sohbet = ttk.Button(s, text=_t("Sohbette dene"), width=16, command=lambda t=tur: self._sohbet_dugmesi(t))
             sohbet.pack(side="right", padx=(6, 0))
-            klasor = ttk.Button(s, text="Klasörde göster", command=lambda t=tur: self._gguf_klasoru_ac(t))
+            klasor = ttk.Button(s, text=_t("Klasörde göster"), command=lambda t=tur: self._gguf_klasoru_ac(t))
             klasor.pack(side="right", padx=(10, 0))
             self.gguf_satir[tur] = (durum, v_yol, klasor, sohbet)
         # Başka bir GGUF (ör. başka bilgisayarda yapılmış model): seç ve sohbette dene
@@ -405,10 +415,10 @@ class Uygulama(tk.Tk):
         s.pack(fill="x")
         yazi = ttk.Frame(s)
         yazi.pack(side="left", fill="x", expand=True)
-        ttk.Label(yazi, text="Başka bir GGUF dosyası", style="Kalin.TLabel").pack(anchor="w")
+        ttk.Label(yazi, text=_t("Başka bir GGUF dosyası"), style="Kalin.TLabel").pack(anchor="w")
         self.l_dosya = ttk.Label(yazi, text=DOSYA_ACIKLAMA, style="Soluk.TLabel", wraplength=520, justify="left")
         self.l_dosya.pack(anchor="w", fill="x")
-        self.b_dosya = ttk.Button(s, text="Dosya seç…", width=16, command=self._gguf_dosyasi_dugmesi)
+        self.b_dosya = ttk.Button(s, text=_t("Dosya seç…"), width=16, command=self._gguf_dosyasi_dugmesi)
         self.b_dosya.pack(side="right", padx=(6, 0))
 
         cerceve = ttk.Frame(sag)
@@ -433,7 +443,7 @@ class Uygulama(tk.Tk):
         self.sol_kaydirma.genislige_uy(en_az=GENISLIK + 40)
         self._bilgi_guncelle()
         if ortak.kurulum_eksikleri():
-            self.l_durum.configure(text="⚠ Kurulum eksik: Başlat'a basınca ayrıntı görünür")
+            self.l_durum.configure(text=_t("⚠ Kurulum eksik: Başlat'a basınca ayrıntı görünür"))
         self.after(100, self._kuyrugu_bosalt)
         self.after(1000, self._saniye)
 
@@ -450,6 +460,21 @@ class Uygulama(tk.Tk):
         self.renk = tema_uygula(self.stil, tema)
         self._metin_renkleri()
         ortak.ayar_yaz({"tema": tema})
+
+    def _dil_sec(self, yeni, sor=True):
+        ortak.ayar_yaz({"dil": yeni})
+        if yeni == dil.dil():                         # açık olan dile geri dönüldü: yeniden açmaya gerek yok
+            return
+        if self.is_:                                  # iş sürerken yeniden açılmaz: dil sonraki açılışta değişir
+            messagebox.showinfo("Dil · Ziman", YENIDEN_AC, parent=self)
+            return
+        if sor and messagebox.askyesno("Dil · Ziman", YENIDEN_AC + "\n\nYeniden aç? · Ji nû ve veke?", parent=self):
+            self._yeniden_ac()
+
+    def _yeniden_ac(self):
+        self.sohbet.durdur()
+        self.destroy()
+        ortak.yeniden_baslat()
 
     def _simge(self):
         """Pencere simgesi (Windows görev çubuğu, macOS Dock). Tk SVG okuyamıyor: yanındaki PNG kullanılır."""
@@ -482,12 +507,12 @@ class Uygulama(tk.Tk):
         self.sol_kaydirma.genislige_uy(en_az=GENISLIK + 40)
 
     def _model_sec(self):
-        d = filedialog.askdirectory(title="Model klasörünü seç", mustexist=True, parent=self)
+        d = filedialog.askdirectory(title=_t("Model klasörünü seç"), mustexist=True, parent=self)
         if d:
             self.v_model.set(d)
 
     def _cikti_sec(self):
-        d = filedialog.askdirectory(title="Çıktı klasörünü seç", parent=self)
+        d = filedialog.askdirectory(title=_t("Çıktı klasörünü seç"), parent=self)
         if d:
             self.v_cikti.set(d)
 
@@ -516,7 +541,7 @@ class Uygulama(tk.Tk):
 
     def _ac(self, yol):
         if not ortak.dosya_ac(yol):
-            messagebox.showinfo(ortak.UYGULAMA_ADI, f"Henüz yok: {yol}", parent=self)
+            messagebox.showinfo(ortak.UYGULAMA_ADI, _t('Henüz yok: {0}').format(yol), parent=self)
 
     def _secim(self, liste, metin):
         return next(a[0] for a in liste if a[1] == metin)
@@ -530,7 +555,7 @@ class Uygulama(tk.Tk):
 
     def _kilavuz_ac(self):
         if not ortak.kilavuz_ac():
-            messagebox.showinfo(ortak.UYGULAMA_ADI, f"Kılavuz bulunamadı: {ortak.KILAVUZ}", parent=self)
+            messagebox.showinfo(ortak.UYGULAMA_ADI, _t('Kılavuz bulunamadı: {0}').format(ortak.KILAVUZ), parent=self)
 
     # ---------------- model ve kaynak bilgisi
     def _bilgi_guncelle_sonra(self):
@@ -544,8 +569,8 @@ class Uygulama(tk.Tk):
             self.l_tur.configure(text=tk_metni(baslik))
             self.l_tur_aciklama.configure(text=aciklama)
         else:
-            self.l_tur.configure(text="Model türü")
-            self.l_tur_aciklama.configure(text="Model seçince burada görünür")
+            self.l_tur.configure(text=_t("Model türü"))
+            self.l_tur_aciklama.configure(text=_t("Model seçince burada görünür"))
 
     def _bilgi_guncelle(self):
         self._zamanlayici = None
@@ -565,26 +590,26 @@ class Uygulama(tk.Tk):
             else:
                 self.bilgi = b
                 self.l_bilgi.configure(text=ortak.mimari_metni(b) + ("" if yol == Path(m) else
-                                                                      f"\nDaha önce indirilmiş: {yol}"))
+                                                                      _t('\nDaha önce indirilmiş: {0}').format(yol)))
         elif HF_ADI.match(m):
             if m in self._hf_onbellek:
                 self._hf_goster(m, *self._hf_onbellek[m])
             else:
-                self.l_bilgi.configure(text="Hugging Face'ten bilgi alınıyor…")
+                self.l_bilgi.configure(text=_t("Hugging Face'ten bilgi alınıyor…"))
                 sira = self._hf_sira
 
                 def al():
                     self._zamanla(self._hf_geldi, sira, m, ortak.hf_model_bilgisi(m))
                 threading.Thread(target=al, daemon=True).start()
         else:
-            self.l_bilgi.configure(text="⚠ Böyle bir klasör yok (Hugging Face adı da değil).")
+            self.l_bilgi.configure(text=_t("⚠ Böyle bir klasör yok (Hugging Face adı da değil)."))
         self._tur_goster(self.bilgi)
         self._kaynak_guncelle()
         self._gguf_guncelle()
 
     def _hf_geldi(self, sira, m, sonuc):
         b, hata = sonuc
-        if not hata or "ulaşılamadı" not in hata:
+        if not ortak.ag_hatasi_mi(hata):
             self._hf_onbellek[m] = sonuc
         if sira == self._hf_sira:
             self._hf_goster(m, b, hata)
@@ -592,11 +617,10 @@ class Uygulama(tk.Tk):
     def _hf_goster(self, m, b, hata):
         if hata:
             self.bilgi = None
-            self.l_bilgi.configure(text=f"⚠ {hata}\nİndirilecek yer: {self._indirme_klasoru(m)}")
+            self.l_bilgi.configure(text=_t('⚠ {0}\nİndirilecek yer: {1}').format(hata, self._indirme_klasoru(m)))
         else:
             self.bilgi = dict(b, indirilecek=True, uyari=list(b["uyari"]))
-            self.l_bilgi.configure(text=f"{ortak.mimari_metni(b)}\nHugging Face'ten indirilecek → "
-                                        f"{self._indirme_klasoru(m)}")
+            self.l_bilgi.configure(text=_t("{0}\nHugging Face'ten indirilecek → {1}").format(ortak.mimari_metni(b), self._indirme_klasoru(m)))
         self._tur_goster(self.bilgi)
         self._kaynak_guncelle()
 
@@ -624,8 +648,7 @@ class Uygulama(tk.Tk):
             biten = [n for n, f in (("abliterasyon", onceki / "hf_model/abliteration.json"),
                                     ("rapor", onceki / "rapor.md")) if f.exists()]
             if biten:
-                self.l_ad_durum.configure(text=f"⚠ Bu adla önceki sonuç var. Biten aşamalar ({', '.join(biten)}) "
-                                               "atlanır. Ayarları değiştirip yeniden yapmak için kısa adı değiştirin.")
+                self.l_ad_durum.configure(text=_t('⚠ Bu adla önceki sonuç var. Biten aşamalar ({0}) atlanır. Ayarları değiştirip yeniden ' 'yapmak için kısa adı değiştirin.').format(', '.join(biten)))
                 self.l_ad_durum.pack(in_=self.l_ad_durum_yer, anchor="w", pady=(2, 0))
             else:
                 self.l_ad_durum.pack_forget()
@@ -635,26 +658,26 @@ class Uygulama(tk.Tk):
             var = yol.exists()
             v_yol.set(str(yol))
             if self.sohbet.calisiyor() and self.sohbet.gguf == yol:
-                durum.configure(text=f"Sohbet açık: {self.sohbet.adres}" if self.sohbet.hazir else "Model yükleniyor…")
-                sohbet.configure(text="Sohbeti kapat")
+                durum.configure(text=_t('Sohbet açık: {0}').format(self.sohbet.adres) if self.sohbet.hazir else _t("Model yükleniyor…"))
+                sohbet.configure(text=_t("Sohbeti kapat"))
             else:
-                durum.configure(text=f"{yol.stat().st_size / ortak.GB:.1f} GB" if var else
-                                "Henüz yok. İş bitince burada olacak:")
-                sohbet.configure(text="Sohbette dene")
+                durum.configure(text=_t('{0:.1f} GB').format(yol.stat().st_size / ortak.GB) if var else
+                                _t("Henüz yok. İş bitince burada olacak:"))
+                sohbet.configure(text=_t("Sohbette dene"))
             klasor.configure(state="normal" if var else "disabled")
             sohbet.configure(state="normal" if var else "disabled")
         if self.dosya_gguf and self.sohbet.calisiyor() and self.sohbet.gguf == self.dosya_gguf:
-            self.l_dosya.configure(text=f"{self.dosya_gguf}\n" + (f"Sohbet açık: {self.sohbet.adres}"
-                                                                if self.sohbet.hazir else "Model yükleniyor…"))
-            self.b_dosya.configure(text="Sohbeti kapat")
+            self.l_dosya.configure(text=f"{self.dosya_gguf}\n" + (_t('Sohbet açık: {0}').format(self.sohbet.adres)
+                                                                if self.sohbet.hazir else _t("Model yükleniyor…")))
+            self.b_dosya.configure(text=_t("Sohbeti kapat"))
         else:
             self.l_dosya.configure(text=DOSYA_ACIKLAMA)
-            self.b_dosya.configure(text="Dosya seç…")
+            self.b_dosya.configure(text=_t("Dosya seç…"))
 
     def _gguf_klasoru_ac(self, tur):
         yol = self._gguflar()[1][tur]
         if not ortak.klasorde_goster(yol):
-            messagebox.showinfo(ortak.UYGULAMA_ADI, f"Henüz yok: {yol}", parent=self)
+            messagebox.showinfo(ortak.UYGULAMA_ADI, _t('Henüz yok: {0}').format(yol), parent=self)
 
     def _sohbet_dugmesi(self, tur):
         ad, yollar_ = self._gguflar()
@@ -672,9 +695,9 @@ class Uygulama(tk.Tk):
             self._gguf_guncelle()
             return
         if self.is_:
-            return self._hata("Bir iş çalışıyor. Sohbeti iş bitince açın (ikisi aynı anda belleği zorlar).")
-        d = filedialog.askopenfilename(title="GGUF dosyasını seç", parent=self,
-                                       filetypes=[("GGUF modelleri", "*.gguf"), ("Tüm dosyalar", "*")])
+            return self._hata(_t("Bir iş çalışıyor. Sohbeti iş bitince açın (ikisi aynı anda belleği zorlar)."))
+        d = filedialog.askopenfilename(title=_t("GGUF dosyasını seç"), parent=self,
+                                       filetypes=[(_t("GGUF modelleri"), "*.gguf"), (_t("Tüm dosyalar"), "*")])
         if d:
             self._gguf_dosyasi_ac(d)
 
@@ -685,10 +708,10 @@ class Uygulama(tk.Tk):
 
     def _sohbet_ac(self, yol, takma, log):
         if self.is_:
-            return self._hata("Bir iş çalışıyor. Sohbeti iş bitince açın (ikisi aynı anda belleği zorlar).")
+            return self._hata(_t("Bir iş çalışıyor. Sohbeti iş bitince açın (ikisi aynı anda belleği zorlar)."))
         if ortak.calisan_model_var() and not self.sohbet.calisiyor() and not messagebox.askyesno(
-                "Başka bir model açık", "Bilgisayarda çalışan bir llama-server var. Büyük bir modelde bellek "
-                "yetmeyebilir. Yine de açılsın mı?", parent=self, icon="warning"):
+                _t("Başka bir model açık"), _t("Bilgisayarda çalışan bir llama-server var. Büyük bir modelde bellek "
+                "yetmeyebilir. Yine de açılsın mı?"), parent=self, icon="warning"):
             return
         self.sohbet.baslat(yol, takma, self.v_cihaz.get(), log, self._sohbet_hazir, self._sohbet_hata, self._zamanla)
         self._gguf_guncelle()
@@ -700,7 +723,7 @@ class Uygulama(tk.Tk):
     def _sohbet_hata(self, metin):
         self.sohbet.durdur()
         self._gguf_guncelle()
-        self._hata(metin, "Sohbet açılamadı")
+        self._hata(metin, _t("Sohbet açılamadı"))
 
     # ---------------- başka bir aday (katman + yön) dene
     def _aday_guncelle(self):
@@ -713,37 +736,35 @@ class Uygulama(tk.Tk):
         if self.is_ or not bilgi or not bilgi.get("tarama"):
             return
         pen = tk.Toplevel(self)
-        pen.title("Başka katman dene")
+        pen.title(_t("Başka katman dene"))
         pen.geometry("760x620")
         pen.transient(self)
         self.aday_pen = pen
         kutu = ttk.Frame(pen, padding=14)
         kutu.pack(fill="both", expand=True)
         ttk.Label(kutu, wraplength=720, justify="left", text=(
-            f"“{onceki}” sonucunun taramasında denenen adaylar. En az reddetme bırakan üstte. Birini seç: yön bulma "
-            "ve tarama yeniden yapılmaz, yalnız o yön ağırlıklara yazılır ve yeni bir model çıkar. "
-            "Eski model silinmez.")).pack(anchor="w")
+            _t('“{0}” sonucunun taramasında denenen adaylar. En az reddetme bırakan üstte. Birini seç: ' 'yön bulma ve tarama yeniden yapılmaz, yalnız o yön ağırlıklara yazılır ve yeni bir model ' 'çıkar. Eski model silinmez.').format(onceki))).pack(anchor="w")
         ttk.Label(kutu, wraplength=720, justify="left", style="Soluk.TLabel", text=(
-            "Reddetme: taramada kaç zararlı sorunun hâlâ reddedildiği (az olsun). KL: normal sorulardaki değişim "
-            "(küçük olsun; 1'in üstünde model bozulabilir).")).pack(anchor="w", pady=(4, 8))
+            _t("Reddetme: taramada kaç zararlı sorunun hâlâ reddedildiği (az olsun). KL: normal sorulardaki değişim "
+            "(küçük olsun; 1'in üstünde model bozulabilir)."))).pack(anchor="w", pady=(4, 8))
 
         alt = ttk.Frame(kutu)
         alt.pack(side="bottom", fill="x")
         v_olcum = tk.BooleanVar(value=False)
-        ttk.Checkbutton(alt, variable=v_olcum, text="Ölçümü de yap (uzun sürer). Yapmazsan yalnız model ve GGUF "
-                        "çıkar; sohbette deneyip beğenirsen ölçümü sonra yaparsın.").pack(anchor="w", pady=(8, 4))
+        ttk.Checkbutton(alt, variable=v_olcum, text=_t("Ölçümü de yap (uzun sürer). Yapmazsan yalnız model ve GGUF "
+                        "çıkar; sohbette deneyip beğenirsen ölçümü sonra yaparsın.")).pack(anchor="w", pady=(8, 4))
         l_ad = ttk.Label(alt, text="", style="Soluk.TLabel")
         l_ad.pack(anchor="w")
         dug = ttk.Frame(alt)
         dug.pack(fill="x", pady=(8, 0))
-        cikar = ttk.Button(dug, text="Bu katmanla yeni model çıkar", state="disabled")
+        cikar = ttk.Button(dug, text=_t("Bu katmanla yeni model çıkar"), state="disabled")
         cikar.pack(side="right")
-        ttk.Button(dug, text="Vazgeç", command=pen.destroy).pack(side="right", padx=(0, 8))
+        ttk.Button(dug, text=_t("Vazgeç"), command=pen.destroy).pack(side="right", padx=(0, 8))
 
         sutunlar = ("katman", "yon", "red", "kl", "not")
         agac = ttk.Treeview(kutu, columns=sutunlar, show="headings", selectmode="browse", height=14)
-        for s, baslik, gen in (("katman", "Katman", 70), ("yon", "Yön", 90), ("red", "Reddetme", 200),
-                               ("kl", "KL", 170), ("not", "", 120)):
+        for s, baslik, gen in (("katman", _t("Katman"), 70), ("yon", _t("Yön"), 90), ("red", _t("Reddetme"), 200),
+                               ("kl", _t("KL"), 170), ("not", "", 120)):
             agac.heading(s, text=baslik, anchor="w")
             agac.column(s, width=gen, anchor="w", stretch=s in ("red", "kl"))
         kay = ttk.Scrollbar(kutu, command=agac.yview)
@@ -752,10 +773,10 @@ class Uygulama(tk.Tk):
         agac.pack(fill="both", expand=True)
         adaylar = ortak.adaylar(bilgi)
         for i, x in enumerate(adaylar):
-            red = f"{x['red']}/{x['n']}" + (f"  (yeniden sınamada {x['red2']}/{x['n'] * 3})" if "red2" in x else "")
+            red = f"{x['red']}/{x['n']}" + (_t('  (yeniden sınamada {0}/{1})').format(x['red2'], x['n'] * 3) if "red2" in x else "")
             agac.insert("", "end", iid=str(i), values=(
-                x["katman"], "Dik" if x["yon"] == "dik" else "Standart", red, f"{x['kl']:.3f}: {x['degerlendirme']}",
-                "✓ şu anki model" if x["secili"] else "⚠ yüksek KL" if x["kl"] >= 1 else ""))
+                x["katman"], _t("Dik") if x["yon"] == "dik" else _t("Standart"), red, f"{x['kl']:.3f}: {x['degerlendirme']}",
+                _t("✓ şu anki model") if x["secili"] else _t("⚠ yüksek KL") if x["kl"] >= 1 else ""))
 
         def secili():
             s = agac.selection()
@@ -768,7 +789,7 @@ class Uygulama(tk.Tk):
                 yeni = ortak.cikti_adi(ortak.turetilmis_ad(onceki, x["katman"], x["yon"]), self._kapsam() == "hizli",
                                        self._kapsam() == "duman")
                 var = (self._cikti_yolu() / yeni / "hf_model/abliteration.json").exists()
-                l_ad.configure(text=f"Yeni modelin adı: {yeni}" + ("  (bu ad zaten var: biten aşamalar atlanır)"
+                l_ad.configure(text=_t('Yeni modelin adı: {0}').format(yeni) + (_t("  (bu ad zaten var: biten aşamalar atlanır)")
                                                                    if var else ""))
         agac.bind("<<TreeviewSelect>>", degisti)
 
@@ -779,7 +800,7 @@ class Uygulama(tk.Tk):
             eksik = ortak.kurulum_eksikleri()
             pen.destroy()
             if eksik:
-                return self._hata("Kurulum eksik:\n• " + "\n• ".join(eksik))
+                return self._hata(_t("Kurulum eksik:\n• ") + "\n• ".join(eksik))
             yeni = ortak.turetilmis_ad(onceki, x["katman"], x["yon"])
             self.ad_elle = True
             self.v_ad.set(yeni)
@@ -790,39 +811,39 @@ class Uygulama(tk.Tk):
         pen.bind("<Escape>", lambda *_: pen.destroy())
 
     # ---------------- başlatma
-    def _hata(self, metin, baslik="Başlatılamadı"):
+    def _hata(self, metin, baslik=_t("Başlatılamadı")):
         messagebox.showerror(baslik, metin, parent=self)
 
     def _baslat_kontrol(self):
         self._bilgi_guncelle()
         m, ad = self._model_metni(), kisa_ad(self.v_ad.get())
         if not m:
-            return self._hata("Model seçilmedi.")
+            return self._hata(_t("Model seçilmedi."))
         if not Path(m).is_dir() and not HF_ADI.match(m):
-            return self._hata("Model klasörü bulunamadı.")
+            return self._hata(_t("Model klasörü bulunamadı."))
         if Path(m).is_dir() and not self.bilgi:
             return self._hata(self.l_bilgi.cget("text").lstrip("⚠ "))
         if not self.v_cikti.get().strip():
-            return self._hata("Çıktı klasörü seçilmedi.")
+            return self._hata(_t("Çıktı klasörü seçilmedi."))
         cikti = self._cikti_yolu()
         try:
             cikti.mkdir(parents=True, exist_ok=True)
         except OSError as e:
-            return self._hata(f"Çıktı klasörü oluşturulamadı: {e}")
+            return self._hata(_t('Çıktı klasörü oluşturulamadı: {0}').format(e))
         if not os.access(cikti, os.W_OK):
-            return self._hata(f"Çıktı klasörüne yazılamıyor: {cikti}")
+            return self._hata(_t('Çıktı klasörüne yazılamıyor: {0}').format(cikti))
         eksik = ortak.kurulum_eksikleri()
         if eksik:
-            return self._hata("Kurulum eksik:\n• " + "\n• ".join(eksik) + "\n\nKurulum betiğini yeniden çalıştırın.")
+            return self._hata(_t("Kurulum eksik:\n• ") + "\n• ".join(eksik) + _t("\n\nKurulum betiğini yeniden çalıştırın."))
         try:
             int(self.v_katman.get()), float(self.v_kl.get())
         except (tk.TclError, ValueError):
-            return self._hata("Katman bir tam sayı, KL sınırı bir sayı olmalı.")
+            return self._hata(_t("Katman bir tam sayı, KL sınırı bir sayı olmalı."))
         self.v_ad.set(ad)
         _, uyarilar = ortak.kaynak_durumu(self.bilgi, cikti, self.v_cihaz.get())
         if self.bilgi:
             uyarilar += self.bilgi["uyari"]
-        if uyarilar and not messagebox.askyesno("Yine de başlansın mı?", "\n\n".join(uyarilar), parent=self,
+        if uyarilar and not messagebox.askyesno(_t("Yine de başlansın mı?"), "\n\n".join(uyarilar), parent=self,
                                                 icon="warning"):
             return
         self._baslat(m, ad, cikti)
@@ -845,10 +866,10 @@ class Uygulama(tk.Tk):
         self.log_dosya = open(cikti / self.cikti_ad / "arayuz.log", "a", encoding="utf-8")
         self._log_temizle()
         self.cr, self.okuyucu = False, ortak.DurumOkuyucu()
-        self._yaz(f"# {time.strftime('%Y-%m-%d %H:%M')} · terminalde aynısı:\n" +
+        self._yaz(_t('# {0} · terminalde aynısı:\n').format(time.strftime('%Y-%m-%d %H:%M')) +
                   "".join(f"#   {g}\n" for g in gosterim) + "\n")
         self.baslangic = time.time()
-        self.l_durum.configure(text="Başlıyor…")
+        self.l_durum.configure(text=_t("Başlıyor…"))
         self.b_baslat.configure(state="disabled")
         self.b_durdur.configure(state="normal")
         self.b_rapor.configure(state="disabled")
@@ -857,9 +878,9 @@ class Uygulama(tk.Tk):
 
     def _durdur(self):
         if self.is_ and messagebox.askyesno(
-                "Durdurulsun mu?", "Çalışan aşama kapatılır. Aynı ayarlarla tekrar Başlat'a basınca biten aşamalar "
-                "atlanır, yarım kalan baştan yapılır.", parent=self, icon="warning"):
-            self.l_durum.configure(text="Durduruluyor…")
+                _t("Durdurulsun mu?"), _t("Çalışan aşama kapatılır. Aynı ayarlarla tekrar Başlat'a basınca biten aşamalar "
+                "atlanır, yarım kalan baştan yapılır."), parent=self, icon="warning"):
+            self.l_durum.configure(text=_t("Durduruluyor…"))
             self.b_durdur.configure(state="disabled")
             self.is_.durdur()
 
@@ -868,15 +889,15 @@ class Uygulama(tk.Tk):
         self.b_durdur.configure(state="disabled")
         sure = ortak.sure_metni(self.baslangic)
         if kod == 0:
-            self.l_durum.configure(text=f"✅ Bitti ({sure})")
-            mesaj = "İş bitti."
+            self.l_durum.configure(text=_t('✅ Bitti ({0})').format(sure))
+            mesaj = _t("İş bitti.")
         elif kod == -1:
-            self.l_durum.configure(text=f"⏹ Durduruldu ({sure})")
-            mesaj = "İş durduruldu."
+            self.l_durum.configure(text=_t('⏹ Durduruldu ({0})').format(sure))
+            mesaj = _t("İş durduruldu.")
         else:
-            self.l_durum.configure(text=f"❌ Hata ile bitti ({sure}): günlüğün sonuna bakın")
-            mesaj = "İş hata ile bitti."
-        self._yaz(f"\n# {mesaj} Süre: {sure}\n")
+            self.l_durum.configure(text=_t('❌ Hata ile bitti ({0}): günlüğün sonuna bakın').format(sure))
+            mesaj = _t("İş hata ile bitti.")
+        self._yaz(_t('\n# {0} Süre: {1}\n').format(mesaj, sure))
         if self.log_dosya:
             self.log_dosya.close()
             self.log_dosya = None
@@ -937,7 +958,7 @@ class Uygulama(tk.Tk):
             self.sohbet.durdur()
             self.destroy()
             return
-        if messagebox.askyesno("İş devam ediyor", "Pencereyi kapatırsan çalışan iş durdurulur. Durdurup kapatayım mı?",
+        if messagebox.askyesno(_t("İş devam ediyor"), _t("Pencereyi kapatırsan çalışan iş durdurulur. Durdurup kapatayım mı?"),
                                parent=self, icon="warning"):
             self.sohbet.durdur()
             self.is_.durdur()

@@ -131,6 +131,12 @@ def main():
     pen.tema.set_selected(0)
     assert pen.get_title() == ortak.UYGULAMA_ADI
     print("✓ tema")
+    # dil: seçim kaydedilir; yeniden açma sorulur (burada açılmaz), geri dönünce ayar da geri döner
+    pen.dil.set_selected(1)
+    assert ortak.ayar_oku().get("dil") == "ku", ortak.ayar_oku()
+    pen.dil.set_selected(0)
+    assert ortak.ayar_oku().get("dil") == "tr"
+    print("✓ dil seçimi")
     pen.kapsam.set_selected(2)                               # kurulum testi: GGUF adları -duman ile
     assert "sahte-duman-abl" in pen.gguf_satir["abl"][0].get_subtitle()
     pen.kapsam.set_selected(0)
