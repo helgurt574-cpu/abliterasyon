@@ -105,14 +105,22 @@ Bilgisayardaki boş bellek ve diski, bu modelin ihtiyacıyla karşılaştırır:
 
 Yetmiyorsa Başlat'ta uyarır. Spark sohbet uygulamasında büyük bir model açıksa önce onu kapatın.
 
-Mac'te (Apple Silicon) bellek ortaktır: model, Mac'in RAM'ine sığmalı. Kabaca 16 GB → 4B'ye kadar, 32 GB → 8B,
+Mac'te (Apple Silicon) bellek ortaktır: model, Mac'in RAM'ine sığmalı. Kabaca 16 GB → 3B'ye kadar, 32 GB → 8B,
 64 GB → 14B. Ölçüm sırasında tarayıcı gibi büyük uygulamaları kapatmak iyi olur.
+
+**Daha büyük bir modeli Mac'te kullanmak:** abliterasyon, modelin kendisinden çok daha fazla bellek ister; hazır GGUF
+ile sohbet etmek ise yalnız dosyanın boyutu kadar. Modeli güçlü bir bilgisayarda (ör. Spark) yap, GGUF dosyasını
+Mac'e kopyala ve **GGUF dosyaları → Başka bir GGUF dosyası → Dosya seç…** ile aç. Ör. 4B'nin Q8_0 GGUF'u 4,3 GB'tır,
+16 GB'lık Mac'te rahat çalışır.
 
 ### Başlat ve Durdur
 
 - **Başlat:** üç aşamayı sırayla çalıştırır.
 - **Durdur:** her şeyi kapatır. Aynı ayarlarla ve **aynı kısa adla** yeniden Başlat'a basınca biten aşamalar
   atlanır, iş kaldığı yerden sürer.
+- **Uyku:** iş sürerken program bilgisayarın kendiliğinden uykuya geçmesini engeller; ekran kararabilir ama iş
+  sürer. İş bitince ya da durunca engel kalkar. Mac'te (dizüstünde) **kapağı kapatırsan** Mac yine uyur ve iş durur:
+  uzun işlerde kapağı açık bırak, şarja tak.
 
 > **Önemli:** biten aşamalar ada göre atlanır. Katman, KL sınırı ya da GGUF türünü değiştirip aynı modeli yeniden
 > denemek istiyorsan **kısa adı da değiştir** (ör. `qwen3-4b-k20`). Yoksa program eski sonucu görüp hiçbir şey
@@ -178,6 +186,7 @@ göre seçersin.
 | **GGUF dosyaları** | Abliterasyonlu ve orijinal GGUF'un tam yolu ve boyutu. Yolu seçip kopyalayabilirsin |
 | 📁 / **Klasörde göster** | Dosya yöneticisini (Windows'ta Gezgin, Mac'te Finder) açar, GGUF dosyası seçili gelir |
 | **💬 Sohbette dene** | Modeli açar ve sohbet sayfasını tarayıcıda gösterir. Düğme "⏹ Sohbeti kapat"a döner. İki modeli de açıp karşılaştırabilirsin (aynı anda biri açık kalır). Program kapanınca sohbet de kapanır |
+| **Başka bir GGUF dosyası → Dosya seç…** | Bilgisayardaki herhangi bir GGUF dosyasını seçip sohbette açar (ör. başka bir bilgisayarda yapılmış model). Düğme "Sohbeti kapat"a döner |
 | **Raporu aç** | `rapor.md` dosyasını açar |
 | **🎚 Başka katman dene** | Biten bir işin tarama tablosundan başka bir katman ya da yön seçip yeni model çıkarır (aşağıya bakın) |
 | **Çıktı klasörünü aç** | Bu işin sonuç klasörünü açar |

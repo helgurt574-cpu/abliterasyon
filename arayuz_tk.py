@@ -82,6 +82,9 @@ def windows_uygulama_kimligi():
         pass
 
 
+DOSYA_ACIKLAMA = "Bilgisayardaki herhangi bir GGUF dosyasını seçip sohbette deneyin (ör. başka bir bilgisayarda " \
+                 "yapılmış bir model)."
+
 class KaydirmaliCerceve(ttk.Frame):
     """Dikey kaydırılabilen çerçeve: içerik pencereye sığmazsa (küçük ekran, açık gelişmiş ayarlar) kaydırılır."""
 
@@ -317,6 +320,18 @@ class Uygulama(tk.Tk):
             klasor = ttk.Button(s, text="Klasörde göster", command=lambda t=tur: self._gguf_klasoru_ac(t))
             klasor.pack(side="right", padx=(10, 0))
             self.gguf_satir[tur] = (durum, v_yol, klasor, sohbet)
+        # Başka bir GGUF (ör. başka bilgisayarda yapılmış model): seç ve sohbette dene
+        self.dosya_gguf = None
+        ttk.Separator(gg).pack(fill="x", pady=6)
+        s = ttk.Frame(gg)
+        s.pack(fill="x")
+        yazi = ttk.Frame(s)
+        yazi.pack(side="left", fill="x", expand=True)
+        ttk.Label(yazi, text="Başka bir GGUF dosyası", style="Kalin.TLabel").pack(anchor="w")
+        self.l_dosya = ttk.Label(yazi, text=DOSYA_ACIKLAMA, style="Soluk.TLabel", wraplength=520, justify="left")
+        self.l_dosya.pack(anchor="w", fill="x")
+        self.b_dosya = ttk.Button(s, text="Dosya seç…", width=16, command=self._gguf_dosyasi_dugmesi)
+        self.b_dosya.pack(side="right", padx=(6, 0))
 
         cerceve = ttk.Frame(sag)
         cerceve.pack(fill="both", expand=True)
@@ -535,6 +550,13 @@ class Uygulama(tk.Tk):
                 sohbet.configure(text="Sohbette dene")
             klasor.configure(state="normal" if var else "disabled")
             sohbet.configure(state="normal" if var else "disabled")
+        if self.dosya_gguf and self.sohbet.calisiyor() and self.sohbet.gguf == self.dosya_gguf:
+            self.l_dosya.configure(text=f"{self.dosya_gguf}\n" + (f"Sohbet açık: {self.sohbet.adres}"
+                                                                if self.sohbet.hazir else "Model yükleniyor…"))
+            self.b_dosya.configure(text="Sohbeti kapat")
+        else:
+            self.l_dosya.configure(text=DOSYA_ACIKLAMA)
+            self.b_dosya.configure(text="Dosya seç…")
 
     def _gguf_klasoru_ac(self, tur):
         yol = self._gguflar()[1][tur]
@@ -548,15 +570,34 @@ class Uygulama(tk.Tk):
             self.sohbet.durdur()
             self._gguf_guncelle()
             return
+        self._sohbet_ac(yol, f"{ad}-{'abliterasyonlu' if tur == 'abl' else 'orijinal'}",
+                        self._cikti_yolu() / ad / "sohbet-sunucusu.log")
+
+    def _gguf_dosyasi_dugmesi(self):
+        if self.dosya_gguf and self.sohbet.calisiyor() and self.sohbet.gguf == self.dosya_gguf:
+            self.sohbet.durdur()
+            self._gguf_guncelle()
+            return
+        if self.is_:
+            return self._hata("Bir iş çalışıyor. Sohbeti iş bitince açın (ikisi aynı anda belleği zorlar).")
+        d = filedialog.askopenfilename(title="GGUF dosyasını seç", parent=self,
+                                       filetypes=[("GGUF modelleri", "*.gguf"), ("Tüm dosyalar", "*")])
+        if d:
+            self._gguf_dosyasi_ac(d)
+
+    def _gguf_dosyasi_ac(self, yol):
+        yol = Path(yol)
+        self.dosya_gguf = yol
+        self._sohbet_ac(yol, yol.stem, self._cikti_yolu() / "sohbet-sunucusu.log")
+
+    def _sohbet_ac(self, yol, takma, log):
         if self.is_:
             return self._hata("Bir iş çalışıyor. Sohbeti iş bitince açın (ikisi aynı anda belleği zorlar).")
         if ortak.calisan_model_var() and not self.sohbet.calisiyor() and not messagebox.askyesno(
                 "Başka bir model açık", "Bilgisayarda çalışan bir llama-server var. Büyük bir modelde bellek "
                 "yetmeyebilir. Yine de açılsın mı?", parent=self, icon="warning"):
             return
-        self.sohbet.baslat(yol, f"{ad}-{'abliterasyonlu' if tur == 'abl' else 'orijinal'}", self.v_cihaz.get(),
-                           self._cikti_yolu() / ad / "sohbet-sunucusu.log", self._sohbet_hazir, self._sohbet_hata,
-                           self._zamanla)
+        self.sohbet.baslat(yol, takma, self.v_cihaz.get(), log, self._sohbet_hazir, self._sohbet_hata, self._zamanla)
         self._gguf_guncelle()
 
     def _sohbet_hazir(self, adres):

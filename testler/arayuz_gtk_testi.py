@@ -19,6 +19,22 @@ import ortak  # noqa: E402
 from gi.repository import Gio, GLib  # noqa: E402
 
 
+class SahteSohbet:
+    """Sohbet sunucusu yerine: llama-server açmadan düğmelerin davranışını sınar."""
+    def __init__(self):
+        self.p, self.gguf, self.adres, self.hazir, self.cagri = None, None, None, False, []
+
+    def calisiyor(self):
+        return self.gguf is not None
+
+    def baslat(self, gguf, ad, cihaz, log, hazir, hata, zamanla):
+        self.cagri.append((Path(gguf), ad))
+        self.gguf, self.adres, self.hazir = Path(gguf), "http://127.0.0.1:1", True
+
+    def durdur(self):
+        self.gguf = None
+
+
 def bekle(kosul, sure, ne):
     """Gerçek uygulamadaki gibi ana döngüyü çalıştırır (elle iteration() boşta işleri aç bırakabiliyor)."""
     dongu, t = GLib.MainLoop(), time.time()
@@ -92,6 +108,20 @@ def main():
     assert str(yollar_["abl"]) in satir.get_subtitle() and klasor.get_sensitive() and sohbet.get_sensitive()
     satir, klasor, sohbet = pen.gguf_satir["orijinal"]
     assert "Henüz yok" in satir.get_subtitle() and not sohbet.get_sensitive(), satir.get_subtitle()
+    # başka bir GGUF dosyası: seç → sohbet açılır, düğme "Sohbeti kapat" olur, tekrar basınca kapanır
+    gercek, pen.sohbet = pen.sohbet, SahteSohbet()
+    calisan, ortak.calisan_model_var = ortak.calisan_model_var, lambda: False   # bu makinede açık model olsa da
+    baska = GECICI / "baska-model-Q8_0.gguf"
+    baska.write_bytes(b"0" * 10)
+    pen._gguf_dosyasi_ac(str(baska))
+    dsatir, dsec = pen.dosya_satir
+    assert pen.sohbet.cagri == [(baska, "baska-model-Q8_0")], pen.sohbet.cagri
+    assert dsec.get_label() == "⏹ Sohbeti kapat" and str(baska) in dsatir.get_subtitle(), dsatir.get_subtitle()
+    pen._gguf_dosyasi_dugmesi()
+    assert not pen.sohbet.calisiyor() and dsec.get_label() == "📂 Dosya seç…"
+    pen.sohbet = gercek
+    ortak.calisan_model_var = calisan
+    print("✓ başka bir GGUF dosyasıyla sohbet")
     pen.kapsam.set_selected(2)                               # kurulum testi: GGUF adları -duman ile
     assert "sahte-duman-abl" in pen.gguf_satir["abl"][0].get_subtitle()
     pen.kapsam.set_selected(0)

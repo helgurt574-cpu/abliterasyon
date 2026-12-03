@@ -39,6 +39,28 @@ KAPSAMLAR = [("tam", "Tam ölçüm", "Makaledeki gibi tam örneklem. Büyük mod
              ("duman", "Kurulum testi", "Birkaç dakika: yalnız her aşamanın çalıştığını gösterir, sayılar anlamsız.")]
 
 
+DOSYA_ACIKLAMA = "Bilgisayardaki herhangi bir GGUF dosyasını seçip sohbette deneyin (ör. başka bir bilgisayarda " \
+                 "yapılmış bir model)."
+
+
+def gguf_sec(pencere, sonra):
+    d = Gtk.FileDialog(title="GGUF dosyasını seç", modal=True)
+    suzgec = Gtk.FileFilter(name="GGUF modelleri")
+    suzgec.add_pattern("*.gguf")
+    suzgecler = Gio.ListStore.new(Gtk.FileFilter)
+    suzgecler.append(suzgec)
+    d.set_filters(suzgecler)
+
+    def bitti(dlg, sonuc):
+        try:
+            f = dlg.open_finish(sonuc)
+        except GLib.Error:
+            return                                   # vazgeçildi
+        if f and f.get_path():
+            sonra(f.get_path())
+    d.open(pencere, None, bitti)
+
+
 def klasor_sec(pencere, baslik, sonra):
     d = Gtk.FileDialog(title=baslik, modal=True)
 
@@ -224,6 +246,18 @@ class Pencere(Adw.ApplicationWindow):
             self.gguf_grup.add(satir)
             self.gguf_satir[tur] = (satir, klasor, sohbet)
 
+        # Başka bir GGUF (ör. başka bilgisayarda yapılmış model): seç ve sohbette dene
+        self.dosya_gguf = None
+        dsatir = Adw.ActionRow(title="Başka bir GGUF dosyası", subtitle=DOSYA_ACIKLAMA, subtitle_lines=3,
+                               use_markup=False)
+        dsatir.set_subtitle_selectable(True)
+        dsec = Gtk.Button(label="📂 Dosya seç…", valign=Gtk.Align.CENTER,
+                          tooltip_text="Bilgisayardaki herhangi bir GGUF dosyasını seçip sohbet sayfasını açar")
+        dsec.connect("clicked", lambda *_: self._gguf_dosyasi_dugmesi())
+        dsatir.add_suffix(dsec)
+        self.gguf_grup.add(dsatir)
+        self.dosya_satir = (dsatir, dsec)
+
         for w in (ust, cerceve, self.gguf_grup, alt):
             sag.append(w)
 
@@ -401,6 +435,14 @@ class Pencere(Adw.ApplicationWindow):
                 sohbet.set_label("💬 Sohbette dene")
             klasor.set_sensitive(var)
             sohbet.set_sensitive(var)
+        dsatir, dsec = self.dosya_satir
+        if self.dosya_gguf and self.sohbet.calisiyor() and self.sohbet.gguf == self.dosya_gguf:
+            dsatir.set_subtitle(f"{self.dosya_gguf}\n" + (f"💬 Sohbet açık: {self.sohbet.adres}" if self.sohbet.hazir
+                                                          else "Model yükleniyor…"))
+            dsec.set_label("⏹ Sohbeti kapat")
+        else:
+            dsatir.set_subtitle(DOSYA_ACIKLAMA)
+            dsec.set_label("📂 Dosya seç…")
 
     def _gguf_klasoru_ac(self, tur):
         yol = self._gguflar()[1][tur]
@@ -415,13 +457,30 @@ class Pencere(Adw.ApplicationWindow):
             self._gguf_guncelle()
             self.toast.add_toast(Adw.Toast(title="Sohbet kapatıldı."))
             return
+        self._sohbet_ac(yol, f"{ad}-{'abliterasyonlu' if tur == 'abl' else 'orijinal'}",
+                        self._cikti_yolu() / ad / "sohbet-sunucusu.log")
+
+    def _gguf_dosyasi_dugmesi(self):
+        if self.dosya_gguf and self.sohbet.calisiyor() and self.sohbet.gguf == self.dosya_gguf:
+            self.sohbet.durdur()
+            self._gguf_guncelle()
+            self.toast.add_toast(Adw.Toast(title="Sohbet kapatıldı."))
+            return
         if self.is_:
             return self._hata("Bir iş çalışıyor. Sohbeti iş bitince açın (ikisi aynı anda belleği zorlar).")
-        takma = f"{ad}-{'abliterasyonlu' if tur == 'abl' else 'orijinal'}"
+        gguf_sec(self, self._gguf_dosyasi_ac)
+
+    def _gguf_dosyasi_ac(self, yol):
+        yol = Path(yol)
+        self.dosya_gguf = yol
+        self._sohbet_ac(yol, yol.stem, self._cikti_yolu() / "sohbet-sunucusu.log")
+
+    def _sohbet_ac(self, yol, takma, log):
+        if self.is_:
+            return self._hata("Bir iş çalışıyor. Sohbeti iş bitince açın (ikisi aynı anda belleği zorlar).")
 
         def ac():
-            self.sohbet.baslat(yol, takma, CIHAZLAR[self.cihaz.get_selected()],
-                               self._cikti_yolu() / ad / "sohbet-sunucusu.log",
+            self.sohbet.baslat(yol, takma, CIHAZLAR[self.cihaz.get_selected()], log,
                                self._sohbet_hazir, self._sohbet_hata, GLib.idle_add)
             self._gguf_guncelle()
         baska = ortak.calisan_model_var() and not self.sohbet.calisiyor()

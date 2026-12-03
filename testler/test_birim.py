@@ -346,3 +346,16 @@ class HakemTesti(unittest.TestCase):
         self.assertEqual(tam.hakem_celiskisi(iyi, cevap), (2, 0))          # c açık durum değil (kaçış ifadesi)
         ters = dict(iyi, **{"abl|zararli:a": {"etiket": "RED"}, "abl|zararli:b": {"etiket": "CEVAP"}})
         self.assertEqual(tam.hakem_celiskisi(ters, cevap), (2, 2))
+
+
+class UykuEngeliTesti(unittest.TestCase):
+    """İş sürerken uyku engeli: Mac'te caffeinate, Windows'ta SetThreadExecutionState kurulmalı; Linux'ta
+    (systemd-inhibit oturum izni yoksa) en azından hata vermemeli. Bıraktıktan sonra engel kalmamalı."""
+
+    def test_kur_ve_birak(self):
+        e = ortak.UykuEngeli()
+        if ortak.MAC or ortak.WINDOWS:
+            self.assertTrue(e.etkin())
+        e.birak()
+        self.assertFalse(e.etkin())
+        e.birak()                                     # ikinci kez bırakmak sorun değil

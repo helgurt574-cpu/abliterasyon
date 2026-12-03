@@ -811,6 +811,46 @@ def _goster(k):
 
 
 # ------------------------------------------------------------------ arka plan işi
+class UykuEngeli:
+    """İş sürerken bilgisayarın kendiliğinden uykuya geçmesini engeller; ekran yine kararabilir. Uyuyan bilgisayarda
+    iş durur (Mac'te 10 saatlik "Tam" iş aslında çoğunu uykuda geçirmişti). macOS: caffeinate · Windows:
+    SetThreadExecutionState (çağıran iş parçacığı yaşadıkça) · Linux: systemd-inhibit. Kurulamazsa sessizce geçer.
+    Program çökse bile engel kalmaz: caffeinate / tail programın süreci bitince kendiliğinden kapanır.
+    (Mac'te kapak kapanınca uyku yine olur; bunu hiçbir program engelleyemez.)"""
+    ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
+
+    def __init__(self):
+        self.p, self.windows = None, False
+        sessiz = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+        try:
+            if WINDOWS:
+                self.windows = bool(ctypes.windll.kernel32.SetThreadExecutionState(
+                    self.ES_CONTINUOUS | self.ES_SYSTEM_REQUIRED))
+            elif MAC:
+                self.p = subprocess.Popen(["caffeinate", "-i", "-s", "-w", str(os.getpid())], **sessiz)
+            elif shutil.which("systemd-inhibit") and shutil.which("tail"):
+                self.p = subprocess.Popen(["systemd-inhibit", "--what=idle:sleep", "--who=Abliterasyon Lab",
+                                           "--why=Abliterasyon işi sürüyor", "--mode=block",
+                                           "tail", f"--pid={os.getpid()}", "-f", "/dev/null"], **sessiz)
+        except (OSError, AttributeError):
+            pass
+
+    def etkin(self) -> bool:
+        return self.windows or (self.p is not None and self.p.poll() is None)
+
+    def birak(self):
+        if self.windows:
+            ctypes.windll.kernel32.SetThreadExecutionState(self.ES_CONTINUOUS)
+            self.windows = False
+        if self.p is not None:
+            try:
+                self.p.terminate()
+                self.p.wait(timeout=5)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            self.p = None
+
+
 class Is:
     """Komutları sırayla çalıştırır; çıktıyı parça parça `yaz`a, sonunda çıkış kodunu `bitti`ye verir.
 
@@ -832,6 +872,14 @@ class Is:
                                 env=self.env, cwd=BURASI, **ek)
 
     def _calis(self):
+        engel = UykuEngeli()                          # iş sürerken bilgisayar uyumasın (bu iş parçacığında)
+        try:
+            kod = self._komutlar()
+        finally:
+            engel.birak()
+        self.zamanla(self.bitti, -1 if self.durduruldu else kod)
+
+    def _komutlar(self):
         kod = 0
         for k in self.komutlar:
             if self.durduruldu:
@@ -851,7 +899,7 @@ class Is:
             kod = self.p.wait()
             if kod:
                 break
-        self.zamanla(self.bitti, -1 if self.durduruldu else kod)
+        return kod
 
     def durdur(self):
         self.durduruldu = True

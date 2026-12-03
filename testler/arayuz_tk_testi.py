@@ -21,6 +21,22 @@ import arayuz_tk  # noqa: E402
 import ortak  # noqa: E402
 
 
+class SahteSohbet:
+    """Sohbet sunucusu yerine: llama-server açmadan düğmelerin davranışını sınar."""
+    def __init__(self):
+        self.p, self.gguf, self.adres, self.hazir, self.cagri = None, None, None, False, []
+
+    def calisiyor(self):
+        return self.gguf is not None
+
+    def baslat(self, gguf, ad, cihaz, log, hazir, hata, zamanla):
+        self.cagri.append((Path(gguf), ad))
+        self.gguf, self.adres, self.hazir = Path(gguf), "http://127.0.0.1:1", True
+
+    def durdur(self):
+        self.gguf = None
+
+
 def bekle(app, kosul, sure, ne):
     t = time.time()
     while not kosul():
@@ -130,6 +146,19 @@ def main():
     assert str(klasor["state"]) == "normal" and str(sohbet["state"]) == "normal"
     durum, v_yol, klasor, sohbet = app.gguf_satir["orijinal"]
     assert "Henüz yok" in durum.cget("text") and str(sohbet["state"]) == "disabled", durum.cget("text")
+    # başka bir GGUF dosyası: seç → sohbet açılır, düğme "Sohbeti kapat" olur, tekrar basınca kapanır
+    gercek, app.sohbet = app.sohbet, SahteSohbet()
+    calisan, ortak.calisan_model_var = ortak.calisan_model_var, lambda: False   # bu makinede açık model olsa da
+    baska = cikti / "baska-model-Q8_0.gguf"
+    baska.write_bytes(b"0" * 10)
+    app._gguf_dosyasi_ac(str(baska))
+    assert app.sohbet.cagri == [(baska, "baska-model-Q8_0")], app.sohbet.cagri
+    assert app.b_dosya.cget("text") == "Sohbeti kapat" and str(baska) in app.l_dosya.cget("text")
+    app._gguf_dosyasi_dugmesi()
+    assert not app.sohbet.calisiyor() and app.b_dosya.cget("text") == "Dosya seç…"
+    app.sohbet = gercek
+    ortak.calisan_model_var = calisan
+    print("✓ başka bir GGUF dosyasıyla sohbet")
     app.v_kapsam.set("Kurulum testi")
     app.update()
     assert "sahte-duman-abl" in app.gguf_satir["abl"][1].get(), app.gguf_satir["abl"][1].get()
