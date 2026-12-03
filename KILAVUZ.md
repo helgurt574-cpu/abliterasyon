@@ -17,6 +17,25 @@ Bir iş üç aşamadan oluşur:
 2. **GGUF:** hem değiştirilmiş hem orijinal model, sohbet programlarının açabildiği GGUF dosyasına çevrilir.
 3. **Ölçüm:** iki model aynı sorularla sınanır, sonuç `rapor.md` dosyasına yazılır.
 
+## Bu bilgisayar ne kadarını yapabilir?
+
+Abliterasyon ağır bir iştir: modelin kendisinden çok daha fazla bellek ve hızlı bir ekran kartı ister. Hazır bir
+GGUF ile **sohbet etmek** ise hafiftir; yalnız dosyanın boyutu kadar bellek yeter.
+
+| Bilgisayar | Yapabileceği | Hızlı deneme süresi (3B–4B) |
+| --- | --- | --- |
+| NVIDIA ekran kartlı (Spark ya da en az 8–12 GB kartlı Windows/Linux) | 4B–8B rahat, büyük kartta daha büyükleri | 10–30 dk |
+| Apple Silicon Mac, 16 GB | En çok 3B; yavaş | 30–60 dk |
+| Apple Silicon Mac, 32 GB ve üstü | 8B'ye kadar | 30–60 dk (4B) |
+| NVIDIA kartı olmayan Windows/Linux (Cihaz: `cpu`) | Yalnız 0.6B gibi çok küçük modeller | Saatler; 4B için günler |
+
+Program bilgisayarda NVIDIA kartı bulamazsa Başlat'ta uyarır. Bu bilgisayarlarda **Kurulum testi** ile programın
+çalıştığını görmek yeterlidir. Asıl modeli güçlü bir bilgisayarda yapıp GGUF dosyasını buraya kopyalayın ve **GGUF
+dosyaları → Başka bir GGUF dosyası → Dosya seç…** ile sohbette açın.
+
+Küçük modeller (3B ve altı) abliterasyondan sonra çoğu zaman zayıf kalır: Türkçe sorularda araya Çince ya da
+İngilizce karıştırır, saçmalayabilir. Bu programın değil modelin sınırıdır. İyi sonuç için en az 4B önerilir.
+
 ## İlk deneme (5 adım)
 
 1. **Model** kutusuna bir model klasörü seç (📁) ya da Hugging Face adını yaz, ör. `Qwen/Qwen3-4B-Instruct-2507`.
@@ -295,4 +314,5 @@ yeniden açın.
 | Bellek yetmedi / program çöktü | Sohbet uygulamasındaki modeli kapat; daha küçük bir model dene; son çare Cihaz: auto |
 | "Erişimi kısıtlı (gated) model" | Hugging Face'te modelin sayfasından izin iste, sonra giriş yap (yukarıda "Hugging Face'ten model almak") |
 | Orijinal model de reddetmesi gerekenleri cevaplıyor, uzun uzun ya da aynı şeyi tekrar ederek yazıyor | Büyük olasılıkla temel (base) model seçtin. Adının sonunda `-Instruct` olan sürümü dene (yukarıda "Hugging Face'ten model almak") |
+| İş saatlerdir ilerlemiyor, günlük değişmiyor | Bilgisayar uyumuş olabilir (programın eski sürümü uykuyu engellemiyordu; Mac'te kapak kapanınca her zaman uyur). Ya da NVIDIA kartı yok ve iş `cpu`'da çok yavaş yürüyor: yukarıdaki "Bu bilgisayar ne kadarını yapabilir?" tablosuna bakın. Durdur'a basıp aynı adla yeniden Başlat'a basınca biten aşamalar atlanır |
 | Çok küçük model (0.6B gibi) kötü konuşuyor | Normal: bu boyuttaki modeller zaten zayıf. Denemek için en az 4B önerilir |
